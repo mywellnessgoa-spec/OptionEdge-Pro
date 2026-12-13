@@ -117,6 +117,23 @@ class ProActivity:ComponentActivity(){
  if(aiUrl.isBlank())TextButton({settingsReturn=1;settingsSection="AI Integration";page=4}){Text("Configure embedded AI")}
 
  Text("AI draft analysis · no broker orders")
+ var spreadConfirm by remember(draftText,currentKey,legs.toList()){mutableStateOf(false)}
+ TextButton({spreadConfirm=true},enabled=draftText.isNotBlank()){Text("Activate imported debit spread in paper mode")}
+ if(spreadConfirm){AlertDialog(onDismissRequest={spreadConfirm=false},title={Text("Confirm virtual spread management")},text={Text("Use the CURRENT draft legs and imported spread stop/target. Only a two-leg debit vertical is supported. Virtual fills only; no broker orders. Confirm that the imported plan refers to these exact contracts.")},confirmButton={TextButton({spreadConfirm=false;runCatching{
+ val j=JSONObject(draftText.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim())
+ require(ready){"Refresh chain and select instrument lot"}
+ require(!PaperAdjust.load(getPreferences(0),currentKey).optBoolean("armed")){"Disarm existing paper plan first"}
+ val ls=legs.toList();val q=j.getInt("quantity");val stop=j.getDouble("stopSpreadValue");val target=j.getDouble("targetSpreadValue")
+ require(ls.size==2&&ls.count{it.buy}==1&&ls[0].call==ls[1].call&&ls[0].strike!=ls[1].strike&&q>0&&q%selectedLot==0&&ls.all{it.quantity==q}){"Requires equal-quantity two-leg vertical and matching lot"}
+ val m=PaperAdjust.marks(ls,chainRows)?:error("Missing quotes")
+ val debit=m.sumOf{it.premium*(if(it.buy)1 else -1)}
+ val width=kotlin.math.abs(ls[0].strike-ls[1].strike)
+ val bounds=RiskEngine.bounds(m)
+ require(bounds.first.isFinite()&&bounds.second.isFinite()&&stop.isFinite()&&target.isFinite()&&stop>0&&stop<debit&&debit<target&&target<=width){"Stop must be below current debit and target above debit, within strike width"}
+ val state=JSONObject().put("armed",true).put("spreadMode",true).put("stopSpreadValue",stop).put("targetSpreadValue",target).put("legs",PaperAdjust.encode(m)).put("alternative",org.json.JSONArray()).put("loss",(debit-stop)*q).put("profit",(target-debit)*q).put("last",snapshotAt).put("realized",0).put("pnl",0).put("count",0).put("history",org.json.JSONArray())
+ PaperAdjust.save(getPreferences(0),currentKey,state);draftStatus="Virtual spread armed. Stop "+stop+" · target "+target
+ }.onFailure{draftStatus=it.message?:"Invalid spread plan"}}){Text("Arm virtual spread")}},dismissButton={TextButton({spreadConfirm=false}){Text("Cancel")}})}
+
  Button({draftId=java.util.UUID.randomUUID().toString();draftKey=currentKey;draftOriginal=legs.toList();draftLot=selectedLot;draftPlans=emptyList();val ctx=AiCopilot.context(selectedName,spot,iv/100.0,days.toDouble(),legs.toList(),chainRows).put("draftId",draftId).put("expiry",expiry).put("lot",draftLot);startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply{type="text/plain";putExtra(Intent.EXTRA_TEXT,StrategyAi.prompt+"\n"+ctx.toString())},"Share strategy with ChatGPT"))},enabled=ready){Text("Share strategy with ChatGPT")}
  Button({draftId=java.util.UUID.randomUUID().toString();draftKey=currentKey;draftOriginal=legs.toList();draftLot=selectedLot;draftPlans=emptyList();val ctx=AiCopilot.context(selectedName,spot,iv/100.0,days.toDouble(),legs.toList(),chainRows).put("draftId",draftId).put("expiry",expiry).put("lot",draftLot);val u=aiUrl;val k=aiKey;bridgeBusy=true;Thread{val r=runCatching{AiCopilot.analyze(u,k,StrategyAi.prompt,ctx,if(aiProvider=="Multi-AI")"ChatGPT" else aiProvider)};runOnUiThread{draftText=r.getOrDefault("");draftStatus=r.exceptionOrNull()?.message?:"Response received";bridgeBusy=false}}.start()},enabled=ready&&!bridgeBusy&&aiUrl.isNotBlank()){Text("Analyse with embedded AI")}
  OutlinedTextField(draftText,{draftText=it;draftPlans=emptyList()},label={Text("Paste AI strategy plan")},modifier=Modifier.fillMaxWidth(),maxLines=5)
