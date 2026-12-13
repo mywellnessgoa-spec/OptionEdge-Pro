@@ -143,6 +143,53 @@ class ProActivity:ComponentActivity(){
  groups.forEach{(name,rows)->ElevatedCard(Modifier.fillMaxWidth().padding(vertical=4.dp)){Column(Modifier.padding(12.dp)){
  val pnl=rows.map{it.optDouble("unrealizedProfit")};TextButton({basketExpanded=if(basketExpanded==name)""else name}){Text(name+" · "+rows.size+" legs · "+if(pnl.all{it.isFinite()})"₹%.0f".format(pnl.sum())else "P&L unavailable")}
  if(basketExpanded==name){
+ var autoReview by remember(tradeClient,name){mutableStateOf(false)}
+ var reviewStatus by remember(tradeClient,name){mutableStateOf("Not armed")}
+ var reviewLoss by remember(tradeClient,name){mutableStateOf("5000")}
+ var reviewProfit by remember(tradeClient,name){mutableStateOf("10000")}
+ val account=tradeClient
+ val credential=tradeToken
+ val endpoint=aiUrl
+ val accessKey=aiKey
+ val provider=aiProvider
+ val loss=reviewLoss.toDoubleOrNull()
+ val profit=reviewProfit.toDoubleOrNull()
+ DiagnosticCard("AI Basket Manager"){
+ Text("Autonomous advisory monitoring · selected basket only")
+ OutlinedTextField(reviewLoss,{reviewLoss=it;autoReview=false},label={Text("Loss alert INR")})
+ OutlinedTextField(reviewProfit,{reviewProfit=it;autoReview=false},label={Text("Profit alert INR")})
+ Row{Text("Enable AI monitoring",Modifier.weight(1f));Switch(autoReview,{autoReview=it;reviewStatus=if(it)"Armed" else "Stopped"},enabled=account.isNotBlank()&&credential.isNotBlank()&&endpoint.startsWith("https://")&&accessKey.isNotBlank()&&loss!=null&&loss.isFinite()&&loss>0&&profit!=null&&profit.isFinite()&&profit>0&&name!="Ungrouped"&&"Portfolio" in aiAccess)}
+ Text("Refreshes this basket every 60 seconds while open. AI reviews at most every 5 minutes. No live orders or automatic position changes.")
+ Text(reviewStatus)
+ }
+ LaunchedEffect(autoReview,account,credential,name,endpoint,accessKey,provider,reviewLoss,reviewProfit,aiAccess){
+ if(autoReview&&"Portfolio" in aiAccess){
+ var lastReview=0L
+ while(true){
+ val result=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){runCatching{
+ val raw=org.json.JSONArray(BrokerClient.get("positions",account.trim(),credential.trim()))
+ val fresh=(0 until raw.length()).map{raw.getJSONObject(it)}
+ val selected=BasketManager.groups(prefs,account,fresh)[name]?:emptyList()
+ val safe=org.json.JSONArray();selected.forEach{r->val v=JSONObject();listOf("tradingSymbol","exchangeSegment","productType","netQty","buyAvg","sellAvg","drvExpiryDate","drvStrikePrice","drvOptionType","realizedProfit","unrealizedProfit").forEach{k->if(r.has(k))v.put(k,r.opt(k))};safe.put(v)}
+ val values=selected.map{it.optDouble("unrealizedProfit")}
+ val total=if(values.all{it.isFinite()})values.sum()else Double.NaN
+ val now=System.currentTimeMillis()
+ if(selected.isEmpty()) "Basket has no open positions" else if(!total.isFinite())"P&L unavailable" else {
+ val status=if(total<=-(loss?:0.0))"LOSS ALERT" else if(total>=(profit?:0.0))"PROFIT ALERT" else "Monitoring"
+ if(now-lastReview>=300000){
+ lastReview=now
+ val ctx=JSONObject().put("basket",name).put("positions",safe).put("unrealizedPnl",total).put("asOf",now).put("lossAlert",loss).put("profitAlert",profit)
+ status+" · INR "+total+"\n"+AiCopilot.analyze(endpoint,accessKey,"Review only this basket. Recommend hold, reduce or close; identify missing quotes and risks. No orders authorized.",ctx,provider)
+ }else status+" · INR "+total
+ }
+ }}
+ reviewStatus=result.getOrElse{"Monitoring failed; check connection"}
+ if(result.isSuccess&&reviewStatus.contains("\n"))BasketManager.save(prefs,account,name,reviewStatus)
+ kotlinx.coroutines.delay(60000)
+ }
+ }
+ }
+
  rows.forEach{r->Row{Text(r.optString("tradingSymbol")+" × "+r.optInt("netQty"),Modifier.weight(1f));TextButton({runCatching{BasketManager.assign(prefs,tradeClient,r,basketName)}.onSuccess{basketRevision++}.onFailure{planStatus=it.message.orEmpty()}},enabled=basketName.isNotBlank()){Text("Move")}}}
  val matched=if(chainKey==currentKey)runCatching{BasketManager.legs(rows,chainRows)}.getOrNull()else null
  if(matched!=null){Text("Entry-price theoretical payoff");InteractivePayoff(matched,spot,iv/100.0,days.toDouble(),chainRows);Text("Expiry bounds "+RiskEngine.bounds(matched));StrategyDiagnostics(matched,if(freshSnapshot&&clock-snapshotAt<=60000)chainRows else emptyList(),spot,iv/100.0,days.toDouble(),feedStatus);AiReviewPanel(matched,if(freshSnapshot&&clock-snapshotAt<=60000)chainRows else emptyList(),spot,iv/100.0,days.toDouble(),selectedLot,{p,q->reviewAlternative(p,q,matched)});Text(aiAnswer)}else Text("Select matching option chain for payoff")
