@@ -48,6 +48,7 @@ data class ChainObservation(val key:String,val time:Long,val rows:List<Pair<Doub
 @Composable private fun SeriesPlot(points:List<Pair<Long,Double>>,color:Color){
  val lo=points.minOf{it.second};val hi=points.maxOf{it.second};val start=points.first().first;val span=(points.last().first-start).coerceAtLeast(1)
  Text("%.2f – %.2f".format(lo,hi))
- Canvas(Modifier.fillMaxWidth().height(140.dp)){fun xy(p:Pair<Long,Double>)=Offset(((p.first-start).toDouble()/span*size.width).toFloat(),size.height-((p.second-lo)/(hi-lo).coerceAtLeast(0.000001)*size.height).toFloat());points.zipWithNext().forEach{(a,b)->drawLine(color,xy(a),xy(b),strokeWidth=3f)}}
+ Canvas(Modifier.fillMaxWidth().height(140.dp)){fun xy(p:Pair<Long,Double>)=Offset(((p.first-start).toDouble()/span*size.width).toFloat(),size.height-((p.second-lo)/(hi-lo).coerceAtLeast(0.000001)*size.height).toFloat())
+ points.zipWithNext().forEach{(a,b)->drawLine(color,xy(a),xy(b),strokeWidth=3f)}}
  Text(java.util.Date(start).toString()+" → "+java.util.Date(points.last().first),style=MaterialTheme.typography.labelSmall)
 }
