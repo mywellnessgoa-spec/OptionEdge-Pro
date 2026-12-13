@@ -148,7 +148,16 @@ class ProActivity:ComponentActivity(){
  Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(2.dp)){listOf("Analysis","Proposals","Payoff","History").forEach{t->FilterChip(labTab==t,{labTab=t},{Text(t,style=MaterialTheme.typography.labelSmall)},modifier=Modifier.weight(1f))}}
  when(labTab){
  "Analysis"->{StrategyDiagnostics(original,quotes,spot,iv/100.0,days.toDouble(),feedStatus);OutlinedTextField(aiQuestion,{aiQuestion=it},label={Text("Analysis objective")},modifier=Modifier.fillMaxWidth());Button({if(aiUrl.isBlank())shareAi(aiQuestion)else askAi(aiQuestion)},enabled=!aiBusy,modifier=Modifier.fillMaxWidth()){Text(if(aiUrl.isBlank())"Share to ChatGPT"else "Analyse with AI")};if(aiAnswer.isNotBlank())ElevatedCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){Text("AI report");Text(aiAnswer);TextButton({getPreferences(0).edit().putString("labHistory",aiAnswer.take(24000)).apply()}){Text("Save report")}}}}
- "Proposals","Payoff"->{if(quotes.isEmpty())Text("Load a recent matching option chain to edit alternatives")else AiReviewPanel(original,quotes,spot,iv/100.0,days.toDouble(),selectedLot,{p,q->reviewAlternative(p,q,original)},{p->legs.clear();legs.addAll(p);portfolioKey=currentKey});if(aiAnswer.isNotBlank())Text(aiAnswer);PaperAdjustPanel(getPreferences(0),currentKey,original,quotes,spot,snapshotAt,selectedLot)}
+ "Proposals","Payoff"->{if(quotes.isEmpty())Text("Load a recent matching option chain to edit alternatives")else AiReviewPanel(original,quotes,spot,iv/100.0,days.toDouble(),selectedLot,{p,q->reviewAlternative(p,q,original)},{p->legs.clear();legs.addAll(p);portfolioKey=currentKey});if(aiAnswer.isNotBlank())Text(aiAnswer);ElevatedCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+ Text("Dual execution",style=MaterialTheme.typography.titleLarge)
+ Text("Paper simulation and broker monitoring run independently")
+ Text("Live broker · read-only")
+ Text(brokerStatus)
+ TextButton({broker("positions")},enabled=!busy){Text("Refresh actual positions")}
+ if(positionsSnapshot.isNotBlank())Text("Broker positions snapshot: "+java.util.Date(positionsAt))
+ Text("Live order execution unavailable · no orders submitted")
+ Text("Paper and live P&L comparison requires matching basket positions and timestamps.")
+ }};PaperAdjustPanel(getPreferences(0),currentKey,original,quotes,spot,snapshotAt,selectedLot)}
  "History"->{Text("Saved analysis");Text(getPreferences(0).getString("labHistory","No saved report").orEmpty())}
  }
  }}
