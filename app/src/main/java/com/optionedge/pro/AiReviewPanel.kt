@@ -31,7 +31,8 @@ import kotlin.math.*
  val xs=(0..100).map{spot*(0.9+it*0.002)}
  fun value(ls:List<OptionLeg>,x:Double)=if(mode=="Expiry")RiskEngine.payoff(ls,x)else RiskEngine.model(ls,x,vol/100.0,time.toDouble())
  val a=xs.map{value(original,it)};val b=xs.map{value(edits,it)};val low=min(0.0,(a+b).minOrNull()?:0.0);val high=max(0.0,(a+b).maxOrNull()?:0.0)
- Canvas(Modifier.fillMaxWidth().height(180.dp)){fun y(v:Double)=size.height*((high-v)/max(1.0,high-low)).toFloat();drawLine(Color.Gray,Offset(0f,y(0.0)),Offset(size.width,y(0.0)));listOf(a to Color(0xff60a5fa),b to Color(0xff34d399)).forEach{(v,c)->for(i in 0 until 100)drawLine(c,Offset(size.width*i/100,y(v[i])),Offset(size.width*(i+1)/100,y(v[i+1])),2.dp.toPx())};val x=size.width*(scenario+10)/20;drawLine(Color(0xfffbbf24),Offset(x,0f),Offset(x,size.height))}
+ Canvas(Modifier.fillMaxWidth().height(180.dp)){fun y(v:Double):Float { return size.height*((high-v)/max(1.0,high-low)).toFloat() }
+drawLine(Color.Gray,Offset(0f,y(0.0)),Offset(size.width,y(0.0)));listOf(a to Color(0xff60a5fa),b to Color(0xff34d399)).forEach{(v,c)->for(i in 0 until 100)drawLine(c,Offset(size.width*i/100,y(v[i])),Offset(size.width*(i+1)/100,y(v[i+1])),2.dp.toPx())};val x=size.width*(scenario+10)/20;drawLine(Color(0xfffbbf24),Offset(x,0f),Offset(x,size.height))}
  Text("Blue original · Green alternative · Yellow scenario")
  Text("Scenario spot %.2f".format(spot*(1+scenario/100)));Slider(scenario,{scenario=it},valueRange=-10f..10f)
  Text("Original / alternative P&L: %.0f / %.0f".format(value(original,spot*(1+scenario/100)),value(edits,spot*(1+scenario/100))))
