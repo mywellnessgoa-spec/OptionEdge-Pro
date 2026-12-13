@@ -33,6 +33,9 @@ import org.json.JSONObject
  Text(status);if(candles.isNotEmpty()){val bars=candles.takeLast(80);val lo=bars.minOf{it.low};val hi=bars.maxOf{it.high};Text("Range %.2f – %.2f".format(lo,hi));Canvas(Modifier.fillMaxWidth().height(220.dp)){val w=size.width/bars.size;fun y(v:Double):Float=size.height-((v-lo)/(hi-lo).coerceAtLeast(.00001)*size.height).toFloat()
  bars.forEachIndexed{i,b->val x=(i+.5f)*w;val color=if(b.close>=b.open)Color(0xff34d399)else Color(0xfff87171);drawLine(color,Offset(x,y(b.high)),Offset(x,y(b.low)),strokeWidth=1f);drawRect(color,Offset(x-w*.3f,minOf(y(b.open),y(b.close))),Size(w*.6f,kotlin.math.abs(y(b.open)-y(b.close)).coerceAtLeast(1f)))}};Text(java.util.Date(bars.first().time).toString()+" – "+java.util.Date(bars.last().time))};return
  }
+ if(mode=="Participant OI"){
+ Button({busy=true;data=null;Thread{val result=runCatching{PublicReports.participant()};android.os.Handler(android.os.Looper.getMainLooper()).post{data=result.getOrNull();status=result.exceptionOrNull()?.message?:"Latest available daily report";busy=false}}.start()},enabled=!busy){Text("Refresh NSE participant report")}
+ }
  Text("Connect a licensed HTTPS data provider. Expected JSON: source, asOf, rows (array of objects).")
  OutlinedTextField(url,{url=it;data=null},label={Text("Dataset HTTPS URL")},singleLine=true)
  OutlinedTextField(key,{key=it},label={Text("Provider bearer key")},visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation())
