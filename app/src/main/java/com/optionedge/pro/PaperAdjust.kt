@@ -21,7 +21,7 @@ object PaperAdjust {
  fun tick(p:SharedPreferences,key:String,rows:List<Pair<Double,JSONObject>>,spot:Double,at:Long){
  val j=load(p,key);if(!j.optBoolean("armed")||at<=j.optLong("last")||System.currentTimeMillis()-at !in 0..60000)return
  val ls=decode(j.getJSONArray("legs"));val m=marks(ls,rows)?:return;val realized=j.optDouble("realized",0.0);val total=realized+pnl(ls,m)
- val reason=when{total<=-j.getDouble("loss")->"Loss threshold";total>=j.getDouble("profit")->"Profit threshold";spot<=j.getDouble("lower")->"Lower spot trigger";spot>=j.getDouble("upper")->"Upper spot trigger";else->""}
+ val spread=m.sumOf{it.premium*(if(it.buy)1 else -1)};val spreadMode=j.optBoolean("spreadMode");val reason=when{spreadMode&&spread<=j.getDouble("stopSpreadValue")->"Spread stop";spreadMode&&spread>=j.getDouble("targetSpreadValue")->"Spread target";total<=-j.getDouble("loss")->"Loss threshold";total>=j.getDouble("profit")->"Profit threshold";!spreadMode&&spot<=j.getDouble("lower")->"Lower spot trigger";!spreadMode&&spot>=j.getDouble("upper")->"Upper spot trigger";else->""}
  j.put("last",at).put("pnl",total)
  if(reason.isNotBlank()){
  val history=j.optJSONArray("history")?:JSONArray();val alternative=if(reason.contains("spot")&&j.optInt("count")==0)decode(j.getJSONArray("alternative"))else emptyList()
