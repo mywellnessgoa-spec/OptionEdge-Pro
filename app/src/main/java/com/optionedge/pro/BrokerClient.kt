@@ -23,6 +23,9 @@ object BrokerClient {
  }
  fun candles(client:String,token:String,id:String,segment:String,interval:Int):List<DashboardAnalytics.Bar>{
  require(interval in listOf(5,15));val instrument=when(segment){"IDX_I"->"INDEX";"NSE_EQ","BSE_EQ"->"EQUITY";else->error("Historical instrument mapping not verified")}
+ return optionCandles(client,token,id,segment,instrument,interval)
+ }
+ fun optionCandles(client:String,token:String,id:String,segment:String,instrument:String,interval:Int=5):List<DashboardAnalytics.Bar>{
  val fmt=java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss",java.util.Locale.US).apply{timeZone=java.util.TimeZone.getTimeZone("Asia/Kolkata")};val now=System.currentTimeMillis()
  val j=post("charts/intraday",client,token,org.json.JSONObject().put("securityId",id).put("exchangeSegment",segment).put("instrument",instrument).put("interval",interval.toString()).put("fromDate",fmt.format(java.util.Date(now-10L*86400000))).put("toDate",fmt.format(java.util.Date(now))))
  val ts=j.getJSONArray("timestamp");return (0 until ts.length()).map{i->DashboardAnalytics.Bar(ts.getLong(i)*1000,j.getJSONArray("open").getDouble(i),j.getJSONArray("high").getDouble(i),j.getJSONArray("low").getDouble(i),j.getJSONArray("close").getDouble(i),j.getJSONArray("volume").getDouble(i))}.filter{it.time+interval*60000L<=now}.sortedBy{it.time}
