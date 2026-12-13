@@ -16,6 +16,17 @@ object BrokerClient {
  val h=URL("https://api.dhan.co/v2/optionchain"+(if(expiry==null)"/expirylist" else "")).openConnection() as HttpURLConnection
  try{h.instanceFollowRedirects=false;h.connectTimeout=15000;h.readTimeout=15000;h.requestMethod="POST";h.doOutput=true;h.setRequestProperty("client-id",client);h.setRequestProperty("access-token",token);h.setRequestProperty("Content-Type","application/json");h.outputStream.use{it.write(body.toString().toByteArray(Charsets.UTF_8))};check(h.responseCode==200){"HTTP "+h.responseCode};return h.inputStream.bufferedReader().use{it.readText()}}finally{h.disconnect()}
  }
+ fun post(path:String,client:String,token:String,body:org.json.JSONObject):org.json.JSONObject {
+ require(path in listOf("charts/intraday","marketfeed/ohlc"))
+ val h=URL("https://api.dhan.co/v2/"+path).openConnection() as HttpURLConnection
+ try{h.instanceFollowRedirects=false;h.connectTimeout=15000;h.readTimeout=20000;h.requestMethod="POST";h.doOutput=true;h.setRequestProperty("client-id",client);h.setRequestProperty("access-token",token);h.setRequestProperty("Content-Type","application/json");h.outputStream.use{it.write(body.toString().toByteArray(Charsets.UTF_8))};check(h.responseCode==200){"HTTP "+h.responseCode};return org.json.JSONObject(h.inputStream.bufferedReader().use{it.readText()})}finally{h.disconnect()}
+ }
+ fun candles(client:String,token:String,id:String,segment:String,interval:Int):List<DashboardAnalytics.Bar>{
+ require(interval in listOf(5,15));val instrument=when(segment){"IDX_I"->"INDEX";"NSE_EQ","BSE_EQ"->"EQUITY";else->error("Historical instrument mapping not verified")}
+ val fmt=java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss",java.util.Locale.US).apply{timeZone=java.util.TimeZone.getTimeZone("Asia/Kolkata")};val now=System.currentTimeMillis()
+ val j=post("charts/intraday",client,token,org.json.JSONObject().put("securityId",id).put("exchangeSegment",segment).put("instrument",instrument).put("interval",interval.toString()).put("fromDate",fmt.format(java.util.Date(now-10L*86400000))).put("toDate",fmt.format(java.util.Date(now))))
+ val ts=j.getJSONArray("timestamp");return (0 until ts.length()).map{i->DashboardAnalytics.Bar(ts.getLong(i)*1000,j.getJSONArray("open").getDouble(i),j.getJSONArray("high").getDouble(i),j.getJSONArray("low").getDouble(i),j.getJSONArray("close").getDouble(i),j.getJSONArray("volume").getDouble(i))}.filter{it.time+interval*60000L<=now}.sortedBy{it.time}
+ }
  private fun request(url:String,headers:Map<String,String>):String {
  val h=URL(url).openConnection() as HttpURLConnection
  try {h.instanceFollowRedirects=false;h.connectTimeout=15000;h.readTimeout=15000;headers.forEach{(k,v)->h.setRequestProperty(k,v)};val code=h.responseCode;check(code==200){"HTTP "+code};return h.inputStream.bufferedReader().use{it.readText()}}finally{h.disconnect()}
