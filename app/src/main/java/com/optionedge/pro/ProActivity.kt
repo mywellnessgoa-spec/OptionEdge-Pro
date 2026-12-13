@@ -178,13 +178,40 @@ class ProActivity:ComponentActivity(){
  TextButton({if(settingsSection.isNotBlank())settingsSection="" else page=settingsReturn}){Text("‹ Back")}
  Text(if(settingsSection.isBlank())"Settings" else settingsSection,style=MaterialTheme.typography.titleLarge)
  if(settingsSection.isBlank()){
- listOf("Market Data API" to brokerStatus,"Trading Broker" to tradeStatus,"TradingView" to feedStatus,"AI Integration" to if(aiUrl.isBlank())"Not configured" else "Endpoint configured","Appearance" to if(dark)"Dark" else "Light").forEach{(name,status)->ElevatedCard(onClick={settingsSection=name},modifier=Modifier.fillMaxWidth()){Row(Modifier.padding(16.dp)){Column(Modifier.weight(1f)){Text(name,style=MaterialTheme.typography.titleMedium);Text(status,style=MaterialTheme.typography.labelSmall)};Text("›")}}}
+ listOf("Market Data API" to brokerStatus,"Trading Broker" to tradeStatus,"TradingView" to feedStatus,"AI Integration" to if(aiUrl.isBlank())"Not configured" else "Endpoint configured","Appearance" to if(dark)"Dark" else "Light","Help & Connections" to "Setup guides").forEach{(name,status)->ElevatedCard(onClick={settingsSection=name},modifier=Modifier.fillMaxWidth()){Row(Modifier.padding(16.dp)){Column(Modifier.weight(1f)){Text(name,style=MaterialTheme.typography.titleMedium);Text(status,style=MaterialTheme.typography.labelSmall)};Text("›")}}}
  TextButton({page=3}){Text("Algo & backtest")}
  }else when(settingsSection){
  "Market Data API"->{Text("Dhan market data credentials");OutlinedTextField(client,{client=it;brokerStatus="Not verified"},label={Text("Client ID")},singleLine=true);OutlinedTextField(token,{token=it;brokerStatus="Not verified"},label={Text("Access token")},singleLine=true,visualTransformation=PasswordVisualTransformation());Button({loadChain(true)},enabled=!busy&&client.isNotBlank()&&token.isNotBlank()){Text("Test data API / load expiries")};Text(chainStatus);TextButton({client="";token="";chainRows=emptyList();snapshotAt=0;expiries=emptyList();observations.clear();brokerStatus="Disconnected";chainStatus="Disconnected"},enabled=!busy&&!techBusy){Text("Disconnect")}}
  "Trading Broker"->{Text("Dhan broker account · read-only");OutlinedTextField(tradeClient,{tradeClient=it;tradeStatus="Not verified"},label={Text("Broker client ID")},singleLine=true);OutlinedTextField(tradeToken,{tradeToken=it;tradeStatus="Not verified"},label={Text("Broker access token")},singleLine=true,visualTransformation=PasswordVisualTransformation());listOf("fundlimit" to "Verify / funds","positions" to "Positions","orders" to "Orders").forEach{(endpoint,label)->Button({val c=tradeClient;val t=tradeToken;tradeBusy=true;Thread{try{val result=BrokerClient.get(endpoint,c,t);runOnUiThread{tradeStatus="Verified · "+endpoint;tradeResult=result;if(endpoint=="fundlimit")fundsSnapshot=result;if(endpoint=="positions"){positionsSnapshot=result;positionsAt=System.currentTimeMillis()};tradeBusy=false}}catch(e:Exception){runOnUiThread{tradeStatus="Failed: "+e.message;tradeBusy=false}}}.start()},enabled=!tradeBusy&&tradeClient.isNotBlank()&&tradeToken.isNotBlank()){Text(label)}};Text(tradeStatus);TextButton({tradeClient="";tradeToken="";tradeResult="";fundsSnapshot="";positionsSnapshot="";tradeStatus="Disconnected"},enabled=!tradeBusy){Text("Disconnect")};Text(tradeResult)}
  "TradingView"->{OutlinedTextField(feed,{feed=it},label={Text("HTTPS signal feed URL")});OutlinedTextField(feedKey,{feedKey=it},label={Text("Feed key")},visualTransformation=PasswordVisualTransformation());Button({pullSignal()},enabled=!busy&&feed.isNotBlank()){Text("Test / retrieve signal")};Text(feedStatus);Text("Requires a configured TradingView webhook relay.")}
  "AI Integration"->{Text("AI data permissions");aiModules.forEach{module->Row{Checkbox(module in aiAccess,{enabled->aiAccess=if(enabled)aiAccess+module else aiAccess-module;getPreferences(0).edit().putStringSet("aiAccess",aiAccess).apply()});Text(module,modifier=Modifier.padding(top=12.dp))}};Text("Authorized snapshots are sent to the selected AI service. No API credentials.");Text("AI provider");listOf("ChatGPT","Claude","Gemini","Multi-AI").forEach{p->FilterChip(aiProvider==p,{aiProvider=p;getPreferences(0).edit().putString("aiProvider",p).apply()},{Text(p)})};Text("Multi-AI compares independent reports; structured draft import uses ChatGPT.");OutlinedTextField(aiUrl,{aiUrl=it},label={Text("HTTPS AI endpoint")});OutlinedTextField(aiKey,{aiKey=it},label={Text("AI access key")},visualTransformation=PasswordVisualTransformation());Row{Text("Automatic outlook",Modifier.weight(1f));Switch(autoAi,{autoAi=it})};Button({askAi("Report connection status and available snapshot context")},enabled=!aiBusy&&aiUrl.isNotBlank()){Text("Test AI")};Text(aiAnswer)}
+ "Help & Connections"->{
+ Text("Connection setup",style=MaterialTheme.typography.headlineSmall)
+ DiagnosticCard("1. Dhan market data and trading"){
+ Text("Sign in at dhan.co and open DhanHQ API. Enable the required data subscription, generate a client ID and access token. In Settings > Market Data API enter data credentials, then load expiries and option chain. In Trading Broker enter trading credentials separately and test funds and positions. Never share tokens. Live automatic orders are not enabled.")
+ }
+ DiagnosticCard("2. Common cloud server"){
+ Text("Open dashboard.render.com and connect GitHub. Create a Web Service: repository OptionEdge-Pro, branch v8-professional, root directory relay, Docker runtime. Configure separate random AI_FEED_KEY, WEBHOOK_SECRET and FEED_KEY values; AI_DAILY_LIMIT=30. Deploy and copy the public HTTPS hostname. Configure persistent storage and SIGNAL_DB if retaining signals across restarts.")
+ }
+ DiagnosticCard("3. TradingView webhook"){
+ Text("Enable TradingView two-factor authentication. Configure your Pine alert to send JSON containing secret, symbol, strategy, side (LONG or SHORT), entry (number), timestamp (Unix milliseconds). Use alert() with timenow for a dynamic timestamp. Webhook URL: https://YOUR-SERVER/webhook. In app Settings > TradingView use https://YOUR-SERVER/latest?symbol=NSE%3ANIFTY&strategy=NIFTY_5M and the server FEED_KEY. Match symbol and strategy exactly. Test with a fresh alert; signals older than five minutes are rejected. EXIT signals are not supported.")
+ }
+ DiagnosticCard("4. ChatGPT / OpenAI"){
+ Text("Visit platform.openai.com/api-keys, create a key and enable API billing. In Render set OPENAI_API_KEY and OPENAI_MODEL (supported model ID). Select ChatGPT in AI Integration and test. ChatGPT subscription does not include API billing.")
+ }
+ DiagnosticCard("5. Claude / Anthropic"){
+ Text("Visit console.anthropic.com, create an API key and configure billing. In Render set ANTHROPIC_API_KEY and ANTHROPIC_MODEL (supported model ID). Select Claude and test.")
+ }
+ DiagnosticCard("6. Gemini / Google"){
+ Text("Visit aistudio.google.com/apikey, create a key for your project. In Render set GEMINI_API_KEY and GEMINI_MODEL (supported model ID). Select Gemini and test. Free tier depends on model and account.")
+ }
+ DiagnosticCard("7. AI app configuration"){
+ Text("For every provider use https://YOUR-SERVER/ai as HTTPS AI endpoint and the same server AI_FEED_KEY as AI access key. Test each provider separately before Multi-AI. Enable desired data permissions. Multi-AI uses multiple API requests. Keep provider keys on the server, not in the APK or GitHub.")
+ }
+ DiagnosticCard("8. Troubleshooting"){
+ Text("401: check the correct feed/access key. 404: check URL or whether a matching signal exists. 429: daily API limit. 502: provider configuration or upstream failure. Check Render logs without exposing secrets. Server must be deployed before any endpoint works. Paper adjustments require fresh Dhan quotes and foreground monitoring; live execution is not enabled.")
+ }
+ }
  "Appearance"->{Row{Text("Dark theme",Modifier.weight(1f));Switch(dark,{dark=it;getPreferences(0).edit().putBoolean("dark",it).apply()})}}
  }
  Text("Credentials remain in memory for this session.",style=MaterialTheme.typography.labelSmall)
