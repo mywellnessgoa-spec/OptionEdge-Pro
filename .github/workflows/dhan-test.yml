@@ -91,6 +91,9 @@ jobs:
           except Exception as e:
               print("Breadth master: FAIL "+type(e).__name__)
               failures.append("Breadth master")
+          time.sleep(2)
+          sector_ids=[14,29,28,31,32,33,34,42,15]
+          check("Sector index returns","marketfeed/ohlc",{"IDX_I":sector_ids},lambda d:all(float(d["data"]["IDX_I"][str(i)]["last_price"])>0 and float(d["data"]["IDX_I"][str(i)]["ohlc"]["close"])>0 for i in sector_ids))
           if failures:
               raise SystemExit("Failed checks: "+", ".join(failures))
           PY
