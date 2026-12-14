@@ -11,6 +11,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
+      - name: Install WebSocket test dependency
+        run: python3 -m pip install websockets==15.0.1
       - name: Test Dhan endpoints without logging credentials or account data
         env:
           DHAN_CLIENT_ID: ${{ secrets.DHAN_CLIENT_ID }}
@@ -110,6 +112,28 @@ jobs:
           time.sleep(2)
           sector_ids=[14,29,28,31,32,33,34,42,15]
           check("Sector index returns","marketfeed/ohlc",{"IDX_I":sector_ids},lambda d:all(float(d["data"]["IDX_I"][str(i)]["last_price"])>0 and float(d["data"]["IDX_I"][str(i)]["ohlc"]["close"])>0 for i in sector_ids))
+          try:
+              from websockets.sync.client import connect
+              from urllib.parse import urlencode
+              import struct
+              url="wss://api-feed.dhan.co?"+urlencode({"version":2,"token":token,"clientId":client,"authType":2})
+              with connect(url,open_timeout=15,close_timeout=3) as ws:
+                  ws.send(json.dumps({"RequestCode":15,"InstrumentCount":2,"InstrumentList":[{"ExchangeSegment":"IDX_I","SecurityId":str(i)} for i in [13,25]]}))
+                  seen=set()
+                  deadline=time.monotonic()+25
+                  while time.monotonic()<deadline:
+                      try: packet=ws.recv(timeout=max(0.1,deadline-time.monotonic()))
+                      except TimeoutError: break
+                      if isinstance(packet,bytes) and len(packet)==16:
+                          code,length,segment,sid,price=struct.unpack_from("<BH B I f",packet)
+                          if code==2 and segment==0 and sid in [13,25] and price>0: seen.add(sid)
+                      if len(seen)==2: break
+                  print("WebSocket ticker coverage: "+str(len(seen))+"/2")
+                  if len(seen)!=2: raise ValueError("No complete live ticker coverage; market may be closed")
+              print("WebSocket ticker: PASS")
+          except Exception as e:
+              print("WebSocket ticker: FAIL "+type(e).__name__)
+              failures.append("WebSocket ticker")
           if failures:
               raise SystemExit("Failed checks: "+", ".join(failures))
           PY
