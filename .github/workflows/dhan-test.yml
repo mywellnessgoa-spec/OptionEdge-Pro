@@ -74,7 +74,14 @@ jobs:
           try:
               with urllib.request.urlopen("https://images.dhan.co/api-data/api-scrip-master-detailed.csv",timeout=60) as response:
                   master=list(csv.DictReader(io.TextIOWrapper(response,encoding="utf-8-sig")))
-              equities={row["SYMBOL_NAME"].strip().upper():int(row["SECURITY_ID"]) for row in master if row.get("EXCH_ID")=="NSE" and row.get("INSTRUMENT")=="EQUITY" and row.get("SECURITY_ID","").isdigit()}
+              cash=[row for row in master if row.get("EXCH_ID","").strip()=="NSE" and row.get("SEGMENT","").strip()=="E"]
+              print("Public cash schema samples: "+json.dumps([{k:row.get(k) for k in ["INSTRUMENT","SEGMENT","SERIES","SYMBOL_NAME","UNDERLYING_SYMBOL","DISPLAY_NAME","SECURITY_ID"]} for row in cash[:8]]))
+              equities={}
+              for row in cash:
+                  if row.get("SERIES","").strip()!="EQ": continue
+                  symbol=(row.get("SYMBOL_NAME") or row.get("UNDERLYING_SYMBOL") or "").strip().upper()
+                  if symbol and row.get("SECURITY_ID","").strip().isdigit(): equities[symbol]=int(row["SECURITY_ID"])
+              print("Cash symbols mapped: "+str(len(equities)))
               for name,file in [("NIFTY breadth","ind_nifty50list.csv"),("BANKNIFTY breadth","ind_niftybanklist.csv"),("IT breadth","ind_niftyitlist.csv")]:
                   try:
                       symbols=[]
