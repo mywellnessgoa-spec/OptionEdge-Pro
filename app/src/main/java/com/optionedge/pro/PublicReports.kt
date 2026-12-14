@@ -4,6 +4,14 @@ import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
 object PublicReports {
+ fun cashFlow():JSONObject {
+ val h=URL("https://www.nseindia.com/api/fiidiiTradeReact").openConnection() as HttpURLConnection
+ try{h.connectTimeout=10000;h.readTimeout=10000;h.instanceFollowRedirects=false;h.setRequestProperty("Accept","application/json");h.setRequestProperty("User-Agent","OptionEdgePro/1.0");check(h.responseCode==200){"NSE cash report HTTP "+h.responseCode}
+ val rows=JSONArray(h.inputStream.bufferedReader().use{it.readText()});require(rows.length()>0){"Empty cash report"}
+ for(i in 0 until rows.length()){val row=rows.getJSONObject(i);require(row.getString("category").isNotBlank());require(row.getString("date").isNotBlank());require(row.getString("netValue").replace(",","").toDoubleOrNull()?.isFinite()==true)}
+ return JSONObject().put("source","NSE FII/DII cash activity").put("asOf",rows.getJSONObject(0).getString("date")).put("rows",rows)
+ }finally{h.disconnect()}
+ }
  fun participant():JSONObject {
  val cal=java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Kolkata"))
  val fmt=java.text.SimpleDateFormat("ddMMyyyy",java.util.Locale.US).apply{timeZone=cal.timeZone}
