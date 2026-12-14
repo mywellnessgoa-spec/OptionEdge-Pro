@@ -17,3 +17,46 @@ jobs:
         with:
           name: OptionEdge-Pro-APK
           path: app/build/outputs/apk/debug/app-debug.apk
+
+  emulator:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: OptionEdge-Pro-APK
+          path: apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Launch APK and capture real Home screen
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          script: |
+            mkdir -p screenshots
+            adb shell wm dismiss-keyguard
+            adb install -r apk/app-debug.apk
+            adb logcat -c
+            adb shell am start -W -n com.optionedge.pro/.ProActivity | tee screenshots/launch.txt
+            sleep 20
+            adb exec-out screencap -p > screenshots/home.png
+            adb shell dumpsys activity activities > screenshots/activities.txt
+            adb logcat -d -s AndroidRuntime:E > screenshots/crash-log.txt
+            adb shell pidof com.optionedge.pro
+            grep -E '(mResumedActivity|topResumedActivity).*com.optionedge.pro/.ProActivity' screenshots/activities.txt
+            if grep -q 'FATAL EXCEPTION' screenshots/crash-log.txt; then exit 1; fi
+      - name: Upload screenshots and launch diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: OptionEdge-Pro-Emulator
+          path: screenshots/
+          if-no-files-found: warn
