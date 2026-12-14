@@ -49,7 +49,11 @@ jobs:
               with urllib.request.urlopen("https://images.dhan.co/api-data/api-scrip-master-detailed.csv",timeout=60) as response:
                   reader=csv.DictReader(io.TextIOWrapper(response,encoding="utf-8-sig"))
                   today=datetime.date.today().isoformat()
-                  candidates=[row for row in reader if row.get("INSTRUMENT")=="FUTIDX" and row.get("EXCH_ID")=="NSE" and row.get("UNDERLYING_SECURITY_ID")=="13" and row.get("SM_EXPIRY_DATE","")[:10]>=today]
+                  all_futures=[row for row in reader if row.get("INSTRUMENT","").strip()=="FUTIDX" and row.get("EXCH_ID","").strip()=="NSE"]
+                  print("Futures columns: "+",".join(reader.fieldnames or []))
+                  for row in all_futures[:5]:
+                      print("Public master sample: "+json.dumps({k:row.get(k) for k in ["UNDERLYING_SECURITY_ID","UNDERLYING_SYMBOL","SYMBOL_NAME","SM_EXPIRY_DATE","EXPIRY_DATE","SECURITY_ID"]}))
+                  candidates=[row for row in all_futures if row.get("UNDERLYING_SECURITY_ID","").strip() in ("13","13.0") and row.get("SM_EXPIRY_DATE","")[:10]>=today]
               contract=min(candidates,key=lambda row:row["SM_EXPIRY_DATE"])
               print("Futures mapping: PASS")
               sid=int(contract["SECURITY_ID"])
