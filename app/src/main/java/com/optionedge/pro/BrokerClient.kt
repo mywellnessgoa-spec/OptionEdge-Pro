@@ -2,12 +2,13 @@ package com.optionedge.pro
 import java.net.HttpURLConnection
 import java.net.URL
 object BrokerClient {
+ private val quoteCache=object:LinkedHashMap<String,Pair<Long,String>>(16,0.75f,true){override fun removeEldestEntry(eldest:MutableMap.MutableEntry<String,Pair<Long,String>>?)=size>32}
  private var quoteNext=0L
  private var quoteCooldown=0L
- @Synchronized private fun quoteRequest(client:String,token:String,body:org.json.JSONObject):org.json.JSONObject {
- val now=android.os.SystemClock.elapsedRealtime();check(now>=quoteCooldown){"HTTP 429 · cooling down"};val wait=quoteNext-now;if(wait>0)Thread.sleep(wait);try{return postRaw("marketfeed/ohlc",client,token,body)}catch(e:Exception){if(e.message=="HTTP 429")quoteCooldown=android.os.SystemClock.elapsedRealtime()+60000;throw e}finally{quoteNext=android.os.SystemClock.elapsedRealtime()+1500}
+ @Synchronized private fun quoteRequest(path:String,client:String,token:String,body:org.json.JSONObject):org.json.JSONObject {
+ val now=android.os.SystemClock.elapsedRealtime();val cacheKey=client+":"+java.security.MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).joinToString(""){ "%02x".format(it) }+":"+path+":"+body.toString();quoteCache[cacheKey]?.let{if(now-it.first<5000)return org.json.JSONObject(it.second)};check(now>=quoteCooldown){"HTTP 429 · cooling down"};val wait=quoteNext-now;if(wait>0)Thread.sleep(wait);try{val result=postRaw(path,client,token,body);quoteCache[cacheKey]=android.os.SystemClock.elapsedRealtime() to result.toString();return result}catch(e:Exception){if(e.message=="HTTP 429")quoteCooldown=android.os.SystemClock.elapsedRealtime()+60000;throw e}finally{quoteNext=android.os.SystemClock.elapsedRealtime()+1500}
  }
- fun post(path:String,client:String,token:String,body:org.json.JSONObject):org.json.JSONObject = if(path=="marketfeed/ohlc")quoteRequest(client,token,body) else postRaw(path,client,token,body)
+ fun post(path:String,client:String,token:String,body:org.json.JSONObject):org.json.JSONObject = if(path in listOf("marketfeed/ohlc","marketfeed/quote"))quoteRequest(path,client,token,body) else postRaw(path,client,token,body)
  fun get(path:String,client:String,token:String):String {
  require(path in listOf("fundlimit","positions","orders"))
  return request("https://api.dhan.co/v2/"+path,mapOf("client-id" to client,"access-token" to token))
@@ -23,7 +24,7 @@ object BrokerClient {
  try{h.instanceFollowRedirects=false;h.connectTimeout=15000;h.readTimeout=15000;h.requestMethod="POST";h.doOutput=true;h.setRequestProperty("client-id",client);h.setRequestProperty("access-token",token);h.setRequestProperty("Content-Type","application/json");h.outputStream.use{it.write(body.toString().toByteArray(Charsets.UTF_8))};check(h.responseCode==200){"HTTP "+h.responseCode};return h.inputStream.bufferedReader().use{it.readText()}}finally{h.disconnect()}
  }
  private fun postRaw(path:String,client:String,token:String,body:org.json.JSONObject):org.json.JSONObject {
- require(path in listOf("charts/intraday","marketfeed/ohlc"))
+ require(path in listOf("charts/intraday","marketfeed/ohlc","marketfeed/quote"))
  val h=URL("https://api.dhan.co/v2/"+path).openConnection() as HttpURLConnection
  try{h.instanceFollowRedirects=false;h.connectTimeout=15000;h.readTimeout=20000;h.requestMethod="POST";h.doOutput=true;h.setRequestProperty("client-id",client);h.setRequestProperty("access-token",token);h.setRequestProperty("Content-Type","application/json");h.outputStream.use{it.write(body.toString().toByteArray(Charsets.UTF_8))};check(h.responseCode==200){"HTTP "+h.responseCode};return org.json.JSONObject(h.inputStream.bufferedReader().use{it.readText()})}finally{h.disconnect()}
  }
