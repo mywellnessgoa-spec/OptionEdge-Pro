@@ -1,6 +1,9 @@
 name: Dhan read-only integration tests
 on:
   workflow_dispatch:
+  push:
+    branches: [v8-professional]
+    paths: ['.github/workflows/dhan-test.yml']
 permissions:
   contents: read
 jobs:
