@@ -53,7 +53,7 @@ jobs:
                   print("Futures columns: "+",".join(reader.fieldnames or []))
                   for row in all_futures[:5]:
                       print("Public master sample: "+json.dumps({k:row.get(k) for k in ["UNDERLYING_SECURITY_ID","UNDERLYING_SYMBOL","SYMBOL_NAME","SM_EXPIRY_DATE","EXPIRY_DATE","SECURITY_ID"]}))
-                  candidates=[row for row in all_futures if row.get("UNDERLYING_SECURITY_ID","").strip() in ("13","13.0") and row.get("SM_EXPIRY_DATE","")[:10]>=today]
+                  candidates=[row for row in all_futures if row.get("UNDERLYING_SECURITY_ID","").strip()=="26000" and row.get("UNDERLYING_SYMBOL","").strip()=="NIFTY" and row.get("SM_EXPIRY_DATE","")[:10]>=today]
               contract=min(candidates,key=lambda row:row["SM_EXPIRY_DATE"])
               print("Futures mapping: PASS")
               sid=int(contract["SECURITY_ID"])
