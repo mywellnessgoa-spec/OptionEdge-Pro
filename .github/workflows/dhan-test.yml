@@ -1,0 +1,46 @@
+name: Dhan read-only integration tests
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Test Dhan endpoints without logging credentials or account data
+        env:
+          DHAN_CLIENT_ID: ${{ secrets.DHAN_CLIENT_ID }}
+          DHAN_ACCESS_TOKEN: ${{ secrets.DHAN_ACCESS_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error,time
+          client=os.environ.get("DHAN_CLIENT_ID")
+          token=os.environ.get("DHAN_ACCESS_TOKEN")
+          if not client or not token:
+              raise SystemExit("Required repository secrets missing")
+          failures=[]
+          def check(name,path,body,validate):
+              try:
+                  req=urllib.request.Request("https://api.dhan.co/v2/"+path,data=None if body is None else json.dumps(body).encode(),headers={"client-id":client,"access-token":token,"Content-Type":"application/json"})
+                  with urllib.request.urlopen(req,timeout=20) as response:
+                      data=json.load(response)
+                  if not validate(data):
+                      raise ValueError("Unexpected response schema")
+                  print(name+": PASS")
+                  return data
+              except urllib.error.HTTPError as e:
+                  print(name+": FAIL HTTP "+str(e.code))
+              except Exception as e:
+                  print(name+": FAIL "+type(e).__name__)
+              failures.append(name)
+          check("Funds","fundlimit",None,lambda d:isinstance(d,dict) and "availabelBalance" in d)
+          check("Positions","positions",None,lambda d:isinstance(d,list))
+          check("Index quotes","marketfeed/ohlc",{"IDX_I":[13,25,51,21]},lambda d:all(float(d["data"]["IDX_I"][str(i)]["last_price"])>0 for i in [13,25,51,21]))
+          dates=check("Expiry list","optionchain/expirylist",{"UnderlyingScrip":13,"UnderlyingSeg":"IDX_I"},lambda d:isinstance(d["data"],list) and bool(d["data"]))
+          if dates:
+              time.sleep(4)
+              check("Option chain","optionchain",{"UnderlyingScrip":13,"UnderlyingSeg":"IDX_I","Expiry":sorted(dates["data"])[0]},lambda d:float(d["data"]["last_price"])>0 and bool(d["data"]["oc"]))
+          if failures:
+              raise SystemExit("Failed checks: "+", ".join(failures))
+          PY
