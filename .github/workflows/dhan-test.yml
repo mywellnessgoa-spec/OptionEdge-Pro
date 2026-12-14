@@ -9,7 +9,7 @@ permissions:
 jobs:
   smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 15
     steps:
       - name: Install WebSocket test dependency
         run: python3 -m pip install websockets==15.0.1
@@ -24,6 +24,17 @@ jobs:
           token=os.environ.get("DHAN_ACCESS_TOKEN")
           if not client or not token:
               raise SystemExit("Required repository secrets missing")
+          def public_read(url,accept):
+              for attempt in range(3):
+                  try:
+                      req=urllib.request.Request(url,headers={"Accept":accept,"User-Agent":"OptionEdgePro/1.0"})
+                      with urllib.request.urlopen(req,timeout=12) as response:
+                          return response.read()
+                  except (urllib.error.URLError,TimeoutError) as e:
+                      print("Public source attempt "+str(attempt+1)+": "+str(getattr(e,"code",type(e).__name__)))
+                      if isinstance(e,urllib.error.HTTPError) and e.code in (401,403,404): raise
+                      if attempt==2: raise
+                      time.sleep(2**attempt)
           failures=[]
           last_quote=0.0
           def check(name,path,body,validate):
@@ -70,9 +81,7 @@ jobs:
               print("Futures mapping: FAIL "+type(e).__name__)
               failures.append("Futures mapping")
           try:
-              req=urllib.request.Request("https://www.nseindia.com/api/fiidiiTradeReact",headers={"Accept":"application/json","User-Agent":"OptionEdgePro/1.0"})
-              with urllib.request.urlopen(req,timeout=15) as response:
-                  rows=json.load(response)
+              rows=json.loads(public_read("https://www.nseindia.com/api/fiidiiTradeReact","application/json"))
               assert isinstance(rows,list) and rows and all(row.get("date") and row.get("category") and float(str(row["netValue"]).replace(",",""))==float(str(row["netValue"]).replace(",","")) for row in rows)
               print("Institutional cash report: PASS")
           except Exception as e:
@@ -92,11 +101,9 @@ jobs:
               for name,file in [("NIFTY breadth","ind_nifty50list.csv"),("BANKNIFTY breadth","ind_niftybanklist.csv"),("IT breadth","ind_niftyitlist.csv")]:
                   try:
                       symbols=[]
-                      for host in ["https://www.nseindia.com/content/indices/","https://www.niftyindices.com/IndexConstituent/"]:
+                      for host in ["https://nsearchives.nseindia.com/content/indices/","https://www.nseindia.com/content/indices/","https://www.niftyindices.com/IndexConstituent/"]:
                           try:
-                              req=urllib.request.Request(host+file,headers={"User-Agent":"OptionEdgePro/1.0","Accept":"text/csv,*/*"})
-                              with urllib.request.urlopen(req,timeout=15) as response:
-                                  symbols=[row["Symbol"].strip().upper() for row in csv.DictReader(io.TextIOWrapper(response,encoding="utf-8-sig"))]
+                              symbols=[row["Symbol"].strip().upper() for row in csv.DictReader(io.StringIO(public_read(host+file,"text/csv,*/*").decode("utf-8-sig")))]
                               if symbols:
                                   print(name+" constituent source: "+host)
                                   break
