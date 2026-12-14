@@ -77,8 +77,17 @@ jobs:
               equities={row["SYMBOL_NAME"].strip().upper():int(row["SECURITY_ID"]) for row in master if row.get("EXCH_ID")=="NSE" and row.get("INSTRUMENT")=="EQUITY" and row.get("SECURITY_ID","").isdigit()}
               for name,file in [("NIFTY breadth","ind_nifty50list.csv"),("BANKNIFTY breadth","ind_niftybanklist.csv"),("IT breadth","ind_niftyitlist.csv")]:
                   try:
-                      with urllib.request.urlopen("https://www.niftyindices.com/IndexConstituent/"+file,timeout=15) as response:
-                          symbols=[row["Symbol"].strip().upper() for row in csv.DictReader(io.TextIOWrapper(response,encoding="utf-8-sig"))]
+                      symbols=[]
+                      for host in ["https://www.nseindia.com/content/indices/","https://www.niftyindices.com/IndexConstituent/"]:
+                          try:
+                              req=urllib.request.Request(host+file,headers={"User-Agent":"OptionEdgePro/1.0","Accept":"text/csv,*/*"})
+                              with urllib.request.urlopen(req,timeout=15) as response:
+                                  symbols=[row["Symbol"].strip().upper() for row in csv.DictReader(io.TextIOWrapper(response,encoding="utf-8-sig"))]
+                              if symbols:
+                                  print(name+" constituent source: "+host)
+                                  break
+                          except Exception as e:
+                              print(name+" source unavailable: "+host+" "+type(e).__name__)
                       ids=list(dict.fromkeys(equities[s] for s in symbols if s in equities))
                       print(name+" mapped "+str(len(ids))+"/"+str(len(symbols)))
                       assert symbols and len(ids)==len(symbols)
