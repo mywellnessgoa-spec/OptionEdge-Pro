@@ -79,7 +79,7 @@ jobs:
               equities={}
               for row in cash:
                   if row.get("SERIES","").strip()!="EQ": continue
-                  symbol=(row.get("SYMBOL_NAME") or row.get("UNDERLYING_SYMBOL") or "").strip().upper()
+                  symbol=(row.get("UNDERLYING_SYMBOL") or row.get("SYMBOL_NAME") or "").strip().upper()
                   if symbol and row.get("SECURITY_ID","").strip().isdigit(): equities[symbol]=int(row["SECURITY_ID"])
               print("Cash symbols mapped: "+str(len(equities)))
               for name,file in [("NIFTY breadth","ind_nifty50list.csv"),("BANKNIFTY breadth","ind_niftybanklist.csv"),("IT breadth","ind_niftyitlist.csv")]:
