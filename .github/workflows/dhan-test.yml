@@ -9,7 +9,7 @@ permissions:
 jobs:
   smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - name: Test Dhan endpoints without logging credentials or account data
         env:
@@ -71,6 +71,26 @@ jobs:
           except Exception as e:
               print("Institutional cash report: FAIL "+type(e).__name__)
               failures.append("Institutional cash report")
+          try:
+              with urllib.request.urlopen("https://images.dhan.co/api-data/api-scrip-master-detailed.csv",timeout=60) as response:
+                  master=list(csv.DictReader(io.TextIOWrapper(response,encoding="utf-8-sig")))
+              equities={row["SYMBOL_NAME"].strip().upper():int(row["SECURITY_ID"]) for row in master if row.get("EXCH_ID")=="NSE" and row.get("INSTRUMENT")=="EQUITY" and row.get("SECURITY_ID","").isdigit()}
+              for name,file in [("NIFTY breadth","ind_nifty50list.csv"),("BANKNIFTY breadth","ind_niftybanklist.csv"),("IT breadth","ind_niftyitlist.csv")]:
+                  try:
+                      with urllib.request.urlopen("https://www.niftyindices.com/IndexConstituent/"+file,timeout=15) as response:
+                          symbols=[row["Symbol"].strip().upper() for row in csv.DictReader(io.TextIOWrapper(response,encoding="utf-8-sig"))]
+                      ids=list(dict.fromkeys(equities[s] for s in symbols if s in equities))
+                      print(name+" mapped "+str(len(ids))+"/"+str(len(symbols)))
+                      assert symbols and len(ids)==len(symbols)
+                      time.sleep(2)
+                      check(name,"marketfeed/ohlc",{"NSE_EQ":ids},lambda d:all(float(d["data"]["NSE_EQ"][str(i)]["last_price"])>0 and float(d["data"]["NSE_EQ"][str(i)]["ohlc"]["close"])>0 for i in ids))
+                  except Exception as e:
+                      print(name+": FAIL "+type(e).__name__)
+                      failures.append(name)
+              print("Public index master sample: "+json.dumps([{k:row.get(k) for k in ["EXCH_ID","SECURITY_ID","SYMBOL_NAME","DISPLAY_NAME","INSTRUMENT"]} for row in master if row.get("INSTRUMENT")=="INDEX"][:100]))
+          except Exception as e:
+              print("Breadth master: FAIL "+type(e).__name__)
+              failures.append("Breadth master")
           if failures:
               raise SystemExit("Failed checks: "+", ".join(failures))
           PY
