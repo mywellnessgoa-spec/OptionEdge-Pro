@@ -71,7 +71,7 @@ class ProActivity:ComponentActivity(){
  var futuresBaseline by remember(client,token,securityId,segment){mutableStateOf<Triple<Int,Double,Double>?>(null)}
  LaunchedEffect(page,client,token,securityId,segment,autoData){if(page==0&&client.isNotBlank()&&token.isNotBlank()){try{
  val today=java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.US).apply{timeZone=java.util.TimeZone.getTimeZone("Asia/Kolkata")}.format(java.util.Date())
- val contract=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){InstrumentMaster.futures().filter{it.underlyingId==securityId.toIntOrNull()&&it.expiry>=today&&it.segment==(if(segment=="BSE_EQ"||selectedName.contains("SENSEX",true))"BSE_FNO" else "NSE_FNO")}.minByOrNull{it.expiry}}
+ val contract=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){InstrumentMaster.futures().filter{it.underlyingId==(if(segment=="IDX_I")when(securityId){"13"->26000;"25"->26009;else->securityId.toIntOrNull()}else securityId.toIntOrNull())&&it.expiry>=today&&it.segment==(if(segment=="BSE_EQ"||selectedName.contains("SENSEX",true))"BSE_FNO" else "NSE_FNO")}.minByOrNull{it.expiry}}
  if(contract==null){futuresStatus="No verified futures contract matched"}else{do{try{
  val q=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){BrokerClient.post("marketfeed/quote",client.trim(),token.trim(),JSONObject().put(contract.segment,org.json.JSONArray(listOf(contract.id)))).getJSONObject("data").getJSONObject(contract.segment).getJSONObject(contract.id.toString())}
  val p=q.getDouble("last_price");val oi=q.getDouble("oi");require(p.isFinite()&&p>0&&oi.isFinite()&&oi>=0)
