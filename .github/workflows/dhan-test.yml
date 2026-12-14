@@ -25,7 +25,12 @@ jobs:
           if not client or not token:
               raise SystemExit("Required repository secrets missing")
           failures=[]
+          last_quote=0.0
           def check(name,path,body,validate):
+              global last_quote
+              if path.startswith("marketfeed/"):
+                  time.sleep(max(0, 5-(time.monotonic()-last_quote)))
+                  last_quote=time.monotonic()
               try:
                   req=urllib.request.Request("https://api.dhan.co/v2/"+path,data=None if body is None else json.dumps(body).encode(),headers={"client-id":client,"access-token":token,"Content-Type":"application/json"})
                   with urllib.request.urlopen(req,timeout=20) as response:
