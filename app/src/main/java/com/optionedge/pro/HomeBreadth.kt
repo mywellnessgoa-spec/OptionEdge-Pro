@@ -6,8 +6,8 @@ object HomeBreadth {
  data class Breadth(val name:String,val up:Int,val down:Int,val flat:Int,val missing:Int,val total:Int)
  private val urls=linkedMapOf("NIFTY 50" to "ind_nifty50list.csv","BANKNIFTY" to "ind_niftybanklist.csv","NIFTY IT" to "ind_niftyitlist.csv","NIFTY AUTO" to "ind_niftyautolist.csv","NIFTY PHARMA" to "ind_niftypharmalist.csv","NIFTY METAL" to "ind_niftymetallist.csv","NIFTY FMCG" to "ind_niftyfmcglist.csv")
  fun members():Map<String,List<String>> = urls.mapNotNull{(name,file)->runCatching{
- val c=URL("https://www.niftyindices.com/IndexConstituent/"+file).openConnection();c.connectTimeout=10000;c.readTimeout=10000
- val lines=c.getInputStream().bufferedReader().use{it.readLines()};val i=lines.first().split(",").indexOfFirst{it.trim().trim('"').equals("Symbol",true)};require(i>=0)
+ val c=URL("https://www.niftyindices.com/IndexConstituent/"+file).openConnection();c.connectTimeout=15000;c.readTimeout=15000;c.setRequestProperty("User-Agent","OptionEdgePro/1.0");c.setRequestProperty("Accept","text/csv,*/*")
+ val lines=c.getInputStream().bufferedReader().use{it.readLines()};val i=lines.first().removePrefix("\uFEFF").split(",").indexOfFirst{it.trim().trim('"').equals("Symbol",true)};require(i>=0)
  val symbols=lines.drop(1).mapNotNull{it.split(Regex(",(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)")).getOrNull(i)?.trim()?.trim('"')?.takeIf{v->v.isNotBlank()}}.distinct();require(symbols.isNotEmpty());name to symbols
  }.getOrNull()}.toMap()
  fun calculate(client:String,token:String,universe:List<InstrumentMaster.Underlying>,members:Map<String,List<String>>):List<Breadth>{
