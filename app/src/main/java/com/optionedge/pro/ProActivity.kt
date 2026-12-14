@@ -87,6 +87,7 @@ class ProActivity:ComponentActivity(){
  var streamAt by remember(client,token){mutableStateOf(0L)}
  var streamStatus by remember(client,token){mutableStateOf("REST fallback")}
  val streamCloses=remember(client,token){mutableStateMapOf<Int,Double>()}
+ val streamTimes=remember(client,token){mutableStateMapOf<Int,Long>()}
  LaunchedEffect(client,token,autoData){
  if(client.isNotBlank()&&token.isNotBlank()&&autoData){
  var backoff=2000L
@@ -95,17 +96,17 @@ class ProActivity:ComponentActivity(){
  val active=java.util.concurrent.atomic.AtomicBoolean(true)
  val ws=IndexStream.open(client.trim(),token.trim(),(indexIds.values+sectorIds.values).toSet(),{tick->runOnUiThread{if(active.get()){
  if(tick.close){streamCloses[tick.id]=tick.price}else{
- streamAt=System.currentTimeMillis();streamStatus="Live index ticks"
+ streamAt=System.currentTimeMillis();streamTimes[tick.id]=streamAt;streamStatus="Live index ticks"
  indexIds.entries.firstOrNull{it.value==tick.id}?.let{indexPrices=indexPrices+(it.key to tick.price)}
  sectorIds.entries.firstOrNull{it.value==tick.id}?.let{entry->streamCloses[tick.id]?.takeIf{it>0}?.let{close->sectorReturns=sectorReturns+(entry.key to (100*(tick.price/close-1)))}}
  }
  }}},{status->if(status.contains("fallback")||status.contains("disconnected"))ended.set(true);runOnUiThread{if(active.get())streamStatus=status}})
  try{while(!ended.get()){kotlinx.coroutines.delay(1000);if(streamAt>0&&System.currentTimeMillis()-streamAt<15000)backoff=2000L}}
- finally{active.set(false);ws.cancel()}
+ finally{active.set(false);ws.cancel();streamTimes.clear();streamCloses.clear();streamAt=0L}
  kotlinx.coroutines.delay(backoff);backoff=(backoff*2).coerceAtMost(60000L)
  }
  }}
- LaunchedEffect(page,client,token,autoData){if(page==0&&client.isNotBlank()&&token.isNotBlank()){do{if(streamAt>0&&System.currentTimeMillis()-streamAt<15000&&streamCloses.keys.containsAll(sectorIds.values)&&indexPrices.size==indexIds.size&&sectorReturns.size==sectorIds.size){indexStatus=streamStatus;kotlinx.coroutines.delay(5000);continue};try{val result=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){BrokerClient.post("marketfeed/ohlc",client.trim(),token.trim(),JSONObject().put("IDX_I",org.json.JSONArray((indexIds.values+sectorIds.values).distinct())))};val data=result.getJSONObject("data").getJSONObject("IDX_I");sectorReturns=sectorIds.mapNotNull{(name,id)->val q=data.optJSONObject(id.toString());val p=q?.optDouble("last_price")?:Double.NaN;val close=q?.optJSONObject("ohlc")?.optDouble("close")?:Double.NaN;if(p.isFinite()&&close.isFinite()&&p>0&&close>0)name to (100*(p/close-1)) else null}.toMap();indexPrices=indexIds.mapNotNull{(name,id)->val p=data.optJSONObject(id.toString())?.optDouble("last_price");if(p!=null&&p.isFinite()&&p>0)name to p else null}.toMap();indexStatus="Index snapshot received "+java.text.SimpleDateFormat("HH:mm:ss",java.util.Locale.US).format(java.util.Date())+" · not streaming"}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){indexStatus="Index quotes unavailable: "+e.message+" · last values may be stale"};kotlinx.coroutines.delay(15000)}while(autoData)}}
+ LaunchedEffect(page,client,token,autoData){if(page==0&&client.isNotBlank()&&token.isNotBlank()){do{if((indexIds.values+sectorIds.values).all{System.currentTimeMillis()-(streamTimes[it]?:0L) in 0..15000}&&streamCloses.keys.containsAll(sectorIds.values)&&indexPrices.size==indexIds.size&&sectorReturns.size==sectorIds.size){indexStatus=streamStatus;kotlinx.coroutines.delay(5000);continue};try{val result=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){BrokerClient.post("marketfeed/ohlc",client.trim(),token.trim(),JSONObject().put("IDX_I",org.json.JSONArray((indexIds.values+sectorIds.values).distinct())))};val data=result.getJSONObject("data").getJSONObject("IDX_I");sectorReturns=sectorIds.mapNotNull{(name,id)->val q=data.optJSONObject(id.toString());val p=q?.optDouble("last_price")?:Double.NaN;val close=q?.optJSONObject("ohlc")?.optDouble("close")?:Double.NaN;if(p.isFinite()&&close.isFinite()&&p>0&&close>0)name to (100*(p/close-1)) else null}.toMap();indexPrices=indexIds.mapNotNull{(name,id)->val p=data.optJSONObject(id.toString())?.optDouble("last_price");if(p!=null&&p.isFinite()&&p>0)name to p else null}.toMap();indexStatus="Index snapshot received "+java.text.SimpleDateFormat("HH:mm:ss",java.util.Locale.US).format(java.util.Date())+" · not streaming"}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){indexStatus="Index quotes unavailable: "+e.message+" · last values may be stale"};kotlinx.coroutines.delay(15000)}while(autoData)}}
  LaunchedEffect(currentKey,client,token,autoData){while(true){val paper=PaperAdjust.load(getPreferences(0),currentKey);if((autoData||paper.optBoolean("armed"))&&!busy&&!tradeBusy&&client.isNotBlank()&&token.isNotBlank()&&expiry.isNotBlank())loadChain(false);kotlinx.coroutines.delay(15000)}}
 
 
