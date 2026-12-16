@@ -1,55 +1,2351 @@
 package com.optionedge.pro;
-import android.app.*;import android.os.*;import android.widget.*;import android.view.*;import android.graphics.*;import org.json.*;import java.net.*;import java.util.*;
-public class MainActivity extends Activity{
-LinearLayout root, shell, tabs, pages; LinearLayout[] screens=new LinearLayout[8]; Button[] nav=new Button[8]; TextView status; int active=0; int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+.5f);} void show(int i){active=i;for(int j=0;j<8;j++){((View)screens[j].getParent()).setVisibility(j==i?View.VISIBLE:View.GONE);nav[j].setTextColor(j==i?accent:ink);} if(i==2&&graph!=null)refresh();if(i==4&&chainTable!=null)drawChain();if(i==5&&draftTable!=null)drawDrafts();} void heading(String a,String b){TextView t=new TextView(this);t.setText(a);t.setTextColor(ink);t.setTextSize(23);t.setTypeface(null,1);root.addView(t);label(b);}  JSONObject chain; String chainExpiry=""; int editing=-1; final int bg=0xff0b1220, panel=0xff182538, ink=0xffe2e8f0, accent=0xff60a5fa; EditText client,token,expiry,strike,premium,qty,spot; Spinner type,side; TextView output; LinearLayout legTable,chainTable,draftTable; double chartIv=.15,chartDays=2,chartWidth=.05,selectedSpot=Double.NaN; ArrayList<double[]> legs=new ArrayList<>(); Graph graph;
-EditText field(String hint,String value){label(hint); EditText e=new EditText(this);e.setTextColor(ink);e.setHintTextColor(0xff94a3b8);e.setTextSize(15);e.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff64748b));e.setSingleLine(true);e.setHint(hint);e.setText(value);root.addView(e);return e;}
-void label(String s){TextView t=new TextView(this);t.setText(s);t.setTextColor(ink);t.setTextSize(14);t.setPadding(0,dp(5),0,dp(2));root.addView(t);} void button(String s,Runnable r){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextColor(ink);android.graphics.drawable.GradientDrawable card=new android.graphics.drawable.GradientDrawable();card.setColor(panel);card.setCornerRadius(dp(12));b.setBackground(card);LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-1,dp(48));bp.setMargins(0,dp(4),0,dp(4));root.addView(b,bp);b.setOnClickListener(v->r.run());}
-Spinner spinner(String... a){Spinner s=new Spinner(this);s.setBackgroundTintList(android.content.res.ColorStateList.valueOf(ink));s.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_item,a){public View getView(int p,View v,android.view.ViewGroup g){TextView t=(TextView)super.getView(p,v,g);t.setTextColor(ink);t.setPadding(dp(8),dp(8),dp(8),dp(8));return t;} public View getDropDownView(int p,View v,android.view.ViewGroup g){TextView t=(TextView)super.getDropDownView(p,v,g);t.setTextColor(ink);t.setBackgroundColor(panel);t.setPadding(dp(12),dp(12),dp(12),dp(12));return t;}});root.addView(s);return s;}
-double n(EditText e){return Double.parseDouble(e.getText().toString());}
-public void onCreate(Bundle savedInstanceState){super.onCreate(savedInstanceState);getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);shell=new LinearLayout(this);shell.setOrientation(1);shell.setBackgroundColor(bg);shell.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(0,i.getSystemWindowInsetTop(),0,i.getSystemWindowInsetBottom());return i;});setContentView(shell);TextView brand=new TextView(this);brand.setText("OptionEdge  PRO  •  V7");brand.setTextColor(accent);brand.setTextSize(21);brand.setTypeface(null,1);brand.setPadding(dp(16),dp(12),dp(16),dp(8));shell.addView(brand);status=new TextView(this);status.setText("NIFTY  /  Manual mode");status.setTextColor(ink);status.setPadding(dp(16),0,dp(16),dp(8));shell.addView(status);pages=new LinearLayout(this);pages.setOrientation(1);shell.addView(pages,new LinearLayout.LayoutParams(-1,0,1));for(int i=0;i<8;i++){ScrollView sc=new ScrollView(this);screens[i]=new LinearLayout(this);screens[i].setOrientation(1);screens[i].setPadding(dp(16),dp(8),dp(16),dp(16));sc.addView(screens[i]);pages.addView(sc,new LinearLayout.LayoutParams(-1,-1));final int index=i;} tabs=new LinearLayout(this);tabs.setBackgroundColor(panel);HorizontalScrollView navScroll=new HorizontalScrollView(this);navScroll.setHorizontalScrollBarEnabled(false);navScroll.addView(tabs);shell.addView(navScroll);String[] names={"Home","Builder","Risk","Login","Chain","Drafts","Algo","Trades"};for(int i=0;i<8;i++){final int index=i;nav[i]=new Button(this);nav[i].setText(names[i]);nav[i].setTextSize(12);nav[i].setSingleLine(true);nav[i].setMinWidth(0);nav[i].setPadding(0,0,0,0);nav[i].setAllCaps(false);nav[i].setBackgroundColor(panel);if(i==0||i==4||i==1||i==7){}nav[i].setOnClickListener(v->show(index));}tabs.addView(nav[0],new LinearLayout.LayoutParams(dp(85),dp(56)));tabs.addView(nav[4],new LinearLayout.LayoutParams(dp(85),dp(56)));tabs.addView(nav[1],new LinearLayout.LayoutParams(dp(85),dp(56)));tabs.addView(nav[7],new LinearLayout.LayoutParams(dp(85),dp(56)));nav[4].setText("Analysis");nav[7].setText("Position");root=screens[3];heading("Connection","Dhan API credentials • session only");client=field("Dhan client ID","");token=field("Dhan access token","");token.setInputType(129);root=screens[0];heading("Market overview","NIFTY index • select contract expiry");expiry=field("Expiry YYYY-MM-DD","");button("Dhan connection settings",()->show(3));button("Load available expiries",()->expiries());button("Fetch NIFTY option chain",()->fetch());button("Open option chain",()->show(4));button("Strategy workspace",()->show(1));button("Draft portfolios",()->show(5));button("Market analytics • PCR / max pain",()->marketStats());spot=field("Underlying spot","25000");root=screens[1];heading("Advanced Strategy Builder","Single-expiry workspace • quantity in units");label("STRATEGY WORKSPACE");workspaceSummary=new TextView(this);workspaceSummary.setTextColor(ink);workspaceSummary.setTextSize(18);root.addView(workspaceSummary);legTable=new LinearLayout(this);legTable.setOrientation(1);root.addView(legTable);LinearLayout bar=new LinearLayout(this);root.addView(bar);LinearLayout content=new LinearLayout(this);content.setOrientation(1);root.addView(content);LinearLayout[] sections=new LinearLayout[4];String[] titles={"Build","Payoff","AI Plan","Monitor"};for(int j=0;j<4;j++){final int index=j;Button b=new Button(this);b.setText(titles[j]);b.setAllCaps(false);b.setTextColor(ink);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(panel));bar.addView(b,new LinearLayout.LayoutParams(0,dp(48),1));sections[j]=new LinearLayout(this);sections[j].setOrientation(1);content.addView(sections[j]);sections[j].setVisibility(j==0?View.VISIBLE:View.GONE);b.setOnClickListener(v->{for(int k=0;k<4;k++)sections[k].setVisibility(k==index?View.VISIBLE:View.GONE);if(index==1)refresh();if(index==3)updateWorkspace();});}root=sections[0];button("Choose from option chain",()->show(4));strategyCards();label("Option type");type=spinner("CALL","PUT");label("Transaction");side=spinner("BUY","SELL");strike=field("Strike","25000");premium=field("Premium","100");qty=field("Quantity (units)","65");button("Add leg",()->{try{double k=n(strike),p=n(premium),q=n(qty);if(!Double.isFinite(k)||!Double.isFinite(p)||!Double.isFinite(q)||k<=0||p<0||q<=0||q!=Math.floor(q))throw new Exception();double[] leg={k,p,q,type.getSelectedItemPosition(),side.getSelectedItemPosition()==0?1:-1};if(editing>=0&&editing<legs.size())legs.set(editing,leg);else legs.add(leg);editing=-1;refresh();}catch(Exception e){Toast.makeText(this,"Enter valid leg values",0).show();}});button("Save strategy",()->save());button("Restore strategy",()->restore());button("Clear legs",()->{legs.clear();editing=-1;refresh();});root=sections[1];workspaceGraph=new Graph();root.addView(workspaceGraph,new LinearLayout.LayoutParams(-1,dp(250)));workspaceScenario=new TextView(this);workspaceScenario.setTextColor(ink);root.addView(workspaceScenario);SeekBar seek=new SeekBar(this);seek.setMax(2000);seek.setProgress(1000);root.addView(seek);seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}public void onProgressChanged(SeekBar b,int p,boolean user){workspaceMove=p-1000;updateWorkspace();}});button("Scenario matrix",()->scenarioMatrix());button("Greeks and MTM",()->analytics());root=sections[2];label("External AI • advisory analysis");button("Share strategy with AI • complete proforma",()->aiExchange("COMPLETE"));button("Suitability and entry",()->aiExchange("SUITABILITY"));button("Adjustment plan",()->aiExchange("ADJUSTMENT"));button("Review / reanalyse",()->aiExchange("REVIEW"));button("Upload AI analysis file",()->pickAiFile());button("View imported report",()->viewAiReport());button("Input AI analysis / paste JSON",()->pasteManagement());button("Review complete management plan",()->reviewManagement());button("Paper trade • approved plan required",()->deployApprovedPaper());button("Deploy live • unavailable",()->Toast.makeText(this,"Live execution engine not implemented",1).show());button("Validate paper exit plan",()->validateExitPlan());root=sections[3];workspaceMonitor=new TextView(this);workspaceMonitor.setTextColor(ink);root.addView(workspaceMonitor);button("Paper trade • approved plan required",()->deployApprovedPaper());button("Deploy live • unavailable",()->Toast.makeText(this,"Live execution engine not implemented",1).show());button("Refresh and evaluate paper plan",()->fetch());button("Close paper position",()->paperClose());button("Disarm paper automation",()->{getPreferences(0).edit().remove("armedExitPlan").apply();updateWorkspace();});root=screens[2];heading("Risk & payoff","Expiry analysis • before transaction costs");button("Scenario P&L",()->scenario());button("Expected range (IV)",()->range());button("T+0 model & probability",()->model());button("Defined-risk capital estimate",()->capital());button("Mark-to-market & Greeks",()->analytics());button("Chart settings • IV / time / zoom",()->chartSettings());output=new TextView(this);output.setTextColor(ink);output.setTextSize(16);root.addView(output);graph=new Graph();root.addView(graph,new LinearLayout.LayoutParams(-1,dp(260)));root=screens[4];heading("Analysis","Option chain • market intelligence");button("PCR / max pain",()->marketStats());button("Risk and payoff",()->show(2));button("Refresh snapshot",()->fetch());chainTable=new LinearLayout(this);chainTable.setOrientation(1);root.addView(chainTable);root=screens[5];heading("Draft portfolios","Named local strategies • simulated only");button("Save current as new draft",()->saveDraft());draftTable=new LinearLayout(this);draftTable.setOrientation(1);root.addView(draftTable);drawDrafts();root=screens[6];heading("NIFTY 5m • Strategy control","Manual confirmed signal input • paper mode");algoSignal=spinner("LONG","SHORT");algoEntry=field("Underlying entry","25000");algoSL=field("Stop distance","100");algoTP=field("Target distance","350");algoBE=field("Breakeven trigger","70");button("Evaluate current spot",()->evaluateAlgo());button("Save paper position from editor",()->deployApprovedPaper());algoResult=new TextView(this);algoResult.setTextColor(ink);root.addView(algoResult);root=screens[7];heading("Positions","Broker read-only • paper journal");button("Fetch Dhan positions",()->brokerRead("positions"));button("Fetch Dhan orders",()->brokerRead("orders"));button("Fetch funds",()->brokerRead("fundlimit"));button("Refresh paper journal",()->paperView());button("Close paper position at snapshot",()->paperClose());positionResult=new TextView(this);positionResult.setTextColor(ink);root.addView(positionResult);paperView();refresh();show(0);}
-double payoff(double x){double y=0;for(double[] l:legs)y+=l[4]*l[2]*(Math.max(0,l[3]==0?x-l[0]:l[0]-x)-l[1]);return y;}
-void refresh(){drawLegs();updateWorkspace();if(legs.isEmpty()){output.setText("No strategy legs yet");graph.invalidate();return;}StringBuilder s=new StringBuilder();TreeSet<Double> ks=new TreeSet<>();ks.add(0.0);double slope=0;for(double[] l:legs){ks.add(l[0]);if(l[3]==0)slope+=l[4]*l[2];s.append(l[4]>0?"BUY ":"SELL ").append(l[3]==0?"CE ":"PE ").append(l[0]).append(" @ ").append(l[1]).append(" x ").append(l[2]).append("\n");}double min=Double.POSITIVE_INFINITY,max=Double.NEGATIVE_INFINITY;Double prev=null;String be="";for(double k:ks){double p=payoff(k);min=Math.min(min,p);max=Math.max(max,p);if(prev!=null&&p*payoff(prev)<0)be+=String.format(Locale.US,"%.2f ",prev-payoff(prev)*(k-prev)/(p-payoff(prev)));if(p==0)be+=k+" ";prev=k;}if(prev!=null&&slope!=0&&-payoff(prev)/slope>0)be+=String.format(Locale.US,"%.2f",prev-payoff(prev)/slope);s.append("Expiry P&L before brokerage and taxes\n");s.append("Max profit: ").append(slope>0?"Unlimited":String.format(Locale.US,"%.2f",max)).append("\nMax loss: ").append(slope<0?"Unlimited":Math.max(0,-min)).append("\nBreakeven: ").append(be);output.setText(s);graph.invalidate();}
-void fetch(){String c=client.getText().toString(),t=token.getText().toString(),e=expiry.getText().toString();new Thread(()->{try{HttpURLConnection h=(HttpURLConnection)new URL("https://api.dhan.co/v2/optionchain").openConnection();h.setRequestMethod("POST");h.setConnectTimeout(15000);h.setReadTimeout(15000);h.setRequestProperty("access-token",t);h.setRequestProperty("client-id",c);h.setRequestProperty("Content-Type","application/json");h.setDoOutput(true);JSONObject j=new JSONObject();j.put("UnderlyingScrip",13);j.put("UnderlyingSeg","IDX_I");j.put("Expiry",e);h.getOutputStream().write(j.toString().getBytes("UTF-8"));int httpStatus=h.getResponseCode();if(httpStatus!=200)throw new Exception("HTTP "+httpStatus);String raw=new Scanner(h.getInputStream(),"UTF-8").useDelimiter("\\A").next();JSONObject d=new JSONObject(raw).getJSONObject("data");JSONObject oc=d.getJSONObject("oc");ArrayList<String> rows=new ArrayList<>();ArrayList<String> keys=new ArrayList<>();Iterator<String> it=oc.keys();while(it.hasNext())keys.add(it.next());keys.sort((a,b)->Double.compare(Double.parseDouble(a),Double.parseDouble(b)));for(String k:keys){JSONObject o=oc.getJSONObject(k);JSONObject ce=o.optJSONObject("ce"),pe=o.optJSONObject("pe");if(ce==null||pe==null){rows.add(k+" | unavailable");continue;}rows.add(k+" | CE "+ce.optDouble("last_price")+" | PE "+pe.optDouble("last_price")+"\\nOI "+ce.optLong("oi")+" / "+pe.optLong("oi")+" | IV "+ce.optDouble("implied_volatility")+" / "+pe.optDouble("implied_volatility"));}runOnUiThread(()->{chain=oc;chainExpiry=e;spot.setText(d.optString("last_price"));status.setText("NIFTY  "+d.optString("last_price")+"  |  "+e+"  • snapshot");refresh();evaluatePaperExit();show(4);});}catch(Exception ex){runOnUiThread(()->{status.setText("Dhan request failed");new AlertDialog.Builder(this).setMessage("Dhan request failed: "+ex.getMessage()).setPositiveButton("OK",null).show();});}}).start();}
-void expiries(){String c=client.getText().toString(),t=token.getText().toString();new Thread(()->{try{HttpURLConnection h=(HttpURLConnection)new URL("https://api.dhan.co/v2/optionchain/expirylist").openConnection();h.setRequestMethod("POST");h.setConnectTimeout(15000);h.setReadTimeout(15000);h.setRequestProperty("access-token",t);h.setRequestProperty("client-id",c);h.setRequestProperty("Content-Type","application/json");h.setDoOutput(true);h.getOutputStream().write("{\"UnderlyingScrip\":13,\"UnderlyingSeg\":\"IDX_I\"}".getBytes("UTF-8"));JSONArray a=new JSONObject(new Scanner(h.getInputStream(),"UTF-8").useDelimiter("\\A").next()).getJSONArray("data");String[] dates=new String[a.length()];for(int i=0;i<a.length();i++)dates[i]=a.getString(i);runOnUiThread(()->new AlertDialog.Builder(this).setTitle("Select expiry").setItems(dates,(d,i)->expiry.setText(dates[i])).show());}catch(Exception ex){runOnUiThread(()->new AlertDialog.Builder(this).setMessage("Expiry request failed: "+ex.getMessage()).setPositiveButton("OK",null).show());}}).start();}
-JSONObject quote(double k,int type)throws Exception{if(chain==null||!chainExpiry.equals(expiry.getText().toString()))throw new Exception("Load the matching expiry first");Iterator<String> it=chain.keys();while(it.hasNext()){String key=it.next();if(Double.parseDouble(key)==k)return chain.getJSONObject(key).getJSONObject(type==0?"ce":"pe");}throw new Exception("Strike unavailable");}
-void browse(){try{if(chain==null||!chainExpiry.equals(expiry.getText().toString()))throw new Exception("Fetch matching option chain first");ScrollView sc=new ScrollView(this);LinearLayout list=new LinearLayout(this);list.setOrientation(1);sc.addView(list);ArrayList<Double> keys=new ArrayList<>();Iterator<String> it=chain.keys();while(it.hasNext())keys.add(Double.parseDouble(it.next()));Collections.sort(keys);double center=n(spot);AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Option chain • tap CE or PE").setView(sc).setNegativeButton("Close",null).create();for(double k:keys){if(Math.abs(k-center)>1000)continue;LinearLayout row=new LinearLayout(this);for(int t=0;t<2;t++){final int cp=t;JSONObject q=quote(k,t);Button b=new Button(this);b.setAllCaps(false);b.setText(String.format(Locale.US,"%.0f %s\n₹%.2f | IV %.1f\nOI %d",k,t==0?"CE":"PE",q.getDouble("last_price"),q.optDouble("implied_volatility"),q.optLong("oi")));b.setTextSize(12);row.addView(b,new LinearLayout.LayoutParams(0,-2,1));b.setOnClickListener(v->{type.setSelection(cp);strike.setText(""+k);premium.setText(q.optString("last_price"));dialog.dismiss();show(1);});}list.addView(row);}dialog.show();}catch(Exception e){Toast.makeText(this,e.getMessage(),1).show();}}
-void analytics(){try{if(legs.isEmpty())throw new Exception("Add strategy legs first");double pnl=0;double[] sums=new double[4];String[] names={"delta","gamma","theta","vega"};boolean complete=true;for(double[] l:legs){JSONObject q=quote(l[0],(int)l[3]);pnl+=(q.getDouble("last_price")-l[1])*l[2]*l[4];JSONObject g=q.optJSONObject("greeks");for(int i=0;i<4;i++){if(g==null||!g.has(names[i])||!Double.isFinite(g.optDouble(names[i])))complete=false;else sums[i]+=g.optDouble(names[i])*l[2]*l[4];}}String msg=String.format(Locale.US,"Snapshot P&L: ₹%.2f (before costs)",pnl);if(complete)for(int i=0;i<4;i++)msg+=String.format(Locale.US,"\n%s: %.3f",names[i],sums[i]);else msg+="\nGreeks unavailable for one or more legs";new AlertDialog.Builder(this).setTitle("Position analytics").setMessage(msg).setPositiveButton("OK",null).show();}catch(Exception e){Toast.makeText(this,e.getMessage(),1).show();}}
-void range(){try{double x=n(spot);double k=Math.round(x/50)*50;double iv=(quote(k,0).getDouble("implied_volatility")+quote(k,1).getDouble("implied_volatility"))/200;java.text.SimpleDateFormat f=new java.text.SimpleDateFormat("yyyy-MM-dd",Locale.US);f.setLenient(false);f.setTimeZone(TimeZone.getTimeZone("Asia/Kolkata"));long end=f.parse(chainExpiry).getTime()+55800000L;double days=Math.max(0,(end-System.currentTimeMillis())/86400000.0);double move=x*iv*Math.sqrt(days/365);new AlertDialog.Builder(this).setTitle("Estimated one-standard-deviation range").setMessage(String.format(Locale.US,"ATM IV %.2f%%\nDays %.2f\nExpected move ±%.0f\nRange %.0f – %.0f\nModel estimate, not a guaranteed range.",iv*100,days,move,x-move,x+move)).setPositiveButton("OK",null).show();}catch(Exception e){Toast.makeText(this,e.getMessage(),1).show();}}
-double cdf(double x){double z=Math.abs(x),t=1/(1+.2316419*z);double p=1-Math.exp(-z*z/2)/Math.sqrt(2*Math.PI)*t*(.319381530+t*(-.356563782+t*(1.781477937+t*(-1.821255978+t*1.330274429))));return x<0?1-p:p;}
-double bs(double x,double k,double vol,double years,double r,int cp){if(years<=0)return Math.max(0,cp==0?x-k:k-x);double d=(Math.log(x/k)+(r+vol*vol/2)*years)/(vol*Math.sqrt(years)),d2=d-vol*Math.sqrt(years);return cp==0?x*cdf(d)-k*Math.exp(-r*years)*cdf(d2):k*Math.exp(-r*years)*cdf(-d2)-x*cdf(-d);}
-void model(){if(legs.isEmpty()){Toast.makeText(this,"Add legs first",0).show();return;}LinearLayout form=new LinearLayout(this);form.setOrientation(1);String[] labels={"Scenario spot","Annual IV (%)","Days to expiry","Annual risk-free rate (%)"};String[] defaults={spot.getText().toString(),"15","2","6"};EditText[] fields=new EditText[4];for(int i=0;i<4;i++){TextView t=new TextView(this);t.setText(labels[i]);form.addView(t);fields[i]=new EditText(this);fields[i].setInputType(8194);fields[i].setText(defaults[i]);form.addView(fields[i]);}new AlertDialog.Builder(this).setTitle("Theoretical valuation").setView(form).setPositiveButton("Calculate",(d,w)->{try{double x=n(fields[0]),v=n(fields[1])/100,y=n(fields[2])/365,r=n(fields[3])/100;if(!(x>0&&v>0&&y>=0&&r>=0))throw new Exception();double pnl=0;for(double[] l:legs)pnl+=l[4]*l[2]*(bs(x,l[0],v,y,r,(int)l[3])-l[1]);double pop=0;int count=4000;for(int i=0;i<count;i++){double z=-8+16*(i+.5)/count;double terminal=x*Math.exp(-v*v*y/2+v*Math.sqrt(y)*z);if(payoff(terminal)>0)pop+=Math.exp(-z*z/2)/Math.sqrt(2*Math.PI)*16/count;}new AlertDialog.Builder(this).setTitle("Model results").setMessage(String.format(Locale.US,"Theoretical P&L: ₹%.2f\nEstimated expiry probability of profit: %.1f%%\nAssumes constant IV, zero dividend yield and lognormal terminal spot with zero drift for probability. Before costs; not a live quote.",pnl,pop*100)).setPositiveButton("OK",null).show();}catch(Exception e){Toast.makeText(this,"Invalid model inputs",0).show();}}).setNegativeButton("Cancel",null).show();}
-void capital(){if(legs.isEmpty())return;double slope=0,min=payoff(0);for(double[] l:legs){min=Math.min(min,payoff(l[0]));if(l[3]==0)slope+=l[4]*l[2];}new AlertDialog.Builder(this).setTitle("Expiry risk capital").setMessage(slope<0?"Unbounded upside loss. Broker margin required.":String.format(Locale.US,"Maximum expiry loss: ₹%.2f\nThis is NOT broker margin or available buying power.",Math.max(0,-min))).setPositiveButton("OK",null).show();}
-TextView cell(String value,int color){TextView t=new TextView(this);t.setText(value);t.setTextColor(color);t.setTextSize(12);t.setPadding(dp(5),dp(10),dp(5),dp(10));t.setGravity(17);return t;}
-TextView workspaceSummary,workspaceScenario,workspaceMonitor;Graph workspaceGraph;int workspaceMove=0;
-void updateWorkspace(){if(workspaceSummary==null)return;double credit=0;for(double[] l:legs)credit-=l[4]*l[1]*l[2];workspaceSummary.setText(String.format(Locale.US,"%d legs  •  Net premium ₹%.2f",legs.size(),credit));if(workspaceGraph!=null)workspaceGraph.invalidate();if(workspaceScenario!=null)try{double x=Math.max(0,n(spot)+workspaceMove);workspaceScenario.setText(String.format(Locale.US,"Expiry scenario %.0f  •  P&L ₹%.2f before costs",x,payoff(x)));}catch(Exception ignored){}if(workspaceMonitor!=null)workspaceMonitor.setText((getPreferences(0).contains("paperActive")?"Paper position open":"No paper position")+"\n"+(getPreferences(0).contains("armedExitPlan")?"Snapshot exit rules armed":"Automation disarmed")+"\nLive execution disabled");}
-void validateExitPlan(){try{JSONObject p=new JSONObject(getPreferences(0).getString("unvalidatedAiDraft",""));JSONObject active=new JSONObject(getPreferences(0).getString("paperActive",""));JSONObject req=new JSONObject(getPreferences(0).getString("lastAiRequest",""));if(!p.getString("snapshotId").equals(req.getString("snapshotId"))||!active.getString("expiry").equals(req.getString("expiry")))throw new Exception("Snapshot or expiry mismatch");JSONArray a=active.getJSONArray("legs"),b=req.getJSONArray("legs");if(a.length()!=b.length())throw new Exception("Leg mismatch");for(int i=0;i<a.length();i++){JSONArray l=a.getJSONArray(i);JSONObject r=b.getJSONObject(i);if(l.getDouble(0)!=r.getDouble("strike")||l.getDouble(1)!=r.getDouble("premium")||l.getDouble(2)!=r.getDouble("quantity")||!(l.getInt(3)==0?"CE":"PE").equals(r.getString("type"))||!(l.getDouble(4)>0?"BUY":"SELL").equals(r.getString("side")))throw new Exception("Leg mismatch");}JSONObject rule=p.getJSONObject("paperExit");double loss=rule.getDouble("maxLoss"),profit=rule.getDouble("targetProfit");if(!Double.isFinite(loss)||!Double.isFinite(profit)||loss<=0||profit<=0||loss>req.getDouble("maxCumulativeLoss"))throw new Exception("Invalid risk or target");JSONObject armed=new JSONObject();armed.put("opened",active.getLong("opened"));armed.put("maxLoss",loss);armed.put("targetProfit",profit);new AlertDialog.Builder(this).setTitle("Arm paper exit only?").setMessage("Close entire simulated position on a newly fetched matching snapshot at loss ₹"+loss+" or profit ₹"+profit+". Before costs; gaps may exceed limit. No live orders.").setPositiveButton("Arm",(d,w)->{getPreferences(0).edit().putString("armedExitPlan",armed.toString()).apply();updateWorkspace();}).setNegativeButton("Cancel",null).show();}catch(Exception e){new AlertDialog.Builder(this).setTitle("Validation blocked").setMessage(e.getMessage()).setPositiveButton("OK",null).show();}}
-void evaluatePaperExit(){try{JSONObject p=new JSONObject(getPreferences(0).getString("armedExitPlan",""));JSONObject a=new JSONObject(getPreferences(0).getString("paperActive",""));if(p.getLong("opened")!=a.getLong("opened"))return;double pnl=paperPnl(a);if(!Double.isFinite(pnl))return;if(pnl<=-p.getDouble("maxLoss")||pnl>=p.getDouble("targetProfit")){String h=getPreferences(0).getString("paperHistory","");getPreferences(0).edit().remove("paperActive").remove("armedExitPlan").putString("paperHistory","Rule exit • ₹"+pnl+" before costs\n"+h).commit();paperView();updateWorkspace();}}catch(Exception ignored){}}
-void drawLegs(){if(legTable==null)return;legTable.removeAllViews();if(legs.isEmpty()){legTable.addView(cell("No trades added",ink));return;}for(int i=0;i<legs.size();i++){final int idx=i;double[] l=legs.get(i);LinearLayout row=new LinearLayout(this);row.setBackgroundColor(panel);String[] vals={l[4]>0?"BUY":"SELL",String.format(Locale.US,"%.0f %s",l[0],l[3]==0?"CE":"PE"),String.format(Locale.US,"₹%.2f",l[1]),String.format(Locale.US,"%.0f units",l[2])};for(int j=0;j<vals.length;j++)row.addView(cell(vals[j],j==0?(l[4]>0?0xff34d399:0xfffb7185):ink),new LinearLayout.LayoutParams(0,-2,1));row.setOnClickListener(v->{editing=idx;strike.setText(""+l[0]);premium.setText(""+l[1]);qty.setText(""+l[2]);type.setSelection((int)l[3]);side.setSelection(l[4]>0?0:1);Toast.makeText(this,"Edit fields then Add leg to replace",1).show();});legTable.addView(row);}}
-void drawChain(){chainTable.removeAllViews();if(chain==null||!chainExpiry.equals(expiry.getText().toString())){chainTable.addView(cell("Load matching expiry from Home",ink));return;}try{ArrayList<Double> keys=new ArrayList<>();Iterator<String> it=chain.keys();while(it.hasNext())keys.add(Double.parseDouble(it.next()));Collections.sort(keys);chainTable.addView(cell("CALL LTP / OI / IV     STRIKE     PUT LTP / OI / IV",accent));for(double k:keys){if(Math.abs(k-n(spot))>1000)continue;LinearLayout row=new LinearLayout(this);for(int j=0;j<3;j++){if(j==1){row.addView(cell(String.format(Locale.US,"%.0f",k),ink),new LinearLayout.LayoutParams(0,-2,1));continue;}final int cp=j==0?0:1;JSONObject q;try{q=quote(k,cp);}catch(Exception e){row.addView(cell("—",ink),new LinearLayout.LayoutParams(0,-2,2));continue;}TextView t=cell(String.format(Locale.US,"₹%.2f\nOI %d\nIV %.1f%%",q.optDouble("last_price"),q.optLong("oi"),q.optDouble("implied_volatility")),cp==0?0xffc03939:0xff00875a);row.addView(t,new LinearLayout.LayoutParams(0,-2,2));t.setOnClickListener(v->{editing=-1;type.setSelection(cp);strike.setText(""+k);premium.setText(q.optString("last_price"));show(1);});}chainTable.addView(row);}}catch(Exception e){chainTable.addView(cell(e.getMessage(),ink));}}
-void marketStats(){try{if(chain==null||!chainExpiry.equals(expiry.getText().toString()))throw new Exception("Load matching chain first");ArrayList<Double> k=new ArrayList<>();Iterator<String> it=chain.keys();while(it.hasNext())k.add(Double.parseDouble(it.next()));double ce=0,pe=0,best=Double.POSITIVE_INFINITY,pain=0;for(double x:k){ce+=quote(x,0).getDouble("oi");pe+=quote(x,1).getDouble("oi");}for(double x:k){double cost=0;for(double y:k)cost+=Math.max(0,x-y)*quote(y,0).getDouble("oi")+Math.max(0,y-x)*quote(y,1).getDouble("oi");if(cost<best){best=cost;pain=x;}}new AlertDialog.Builder(this).setTitle("Snapshot market analytics").setMessage(String.format(Locale.US,"PCR (OI): %.2f\nMax pain: %.0f\nCall OI: %.0f\nPut OI: %.0f\nNot a price forecast.",pe/ce,pain,ce,pe)).setPositiveButton("OK",null).show();}catch(Exception e){Toast.makeText(this,e.getMessage(),1).show();}}
-void saveDraft(){if(legs.isEmpty())return;EditText name=new EditText(this);new AlertDialog.Builder(this).setTitle("Draft name").setView(name).setPositiveButton("Save",(d,w)->{try{String key=name.getText().toString().trim();if(key.isEmpty())return;JSONObject obj=new JSONObject();JSONArray a=new JSONArray();for(double[] l:legs){JSONArray r=new JSONArray();for(double x:l)r.put(x);a.put(r);}obj.put("legs",a);obj.put("expiry",expiry.getText().toString());obj.put("spot",spot.getText().toString());getSharedPreferences("drafts",0).edit().putString(key,obj.toString()).apply();drawDrafts();}catch(Exception e){Toast.makeText(this,"Save failed",0).show();}}).setNegativeButton("Cancel",null).show();}
-void drawDrafts(){draftTable.removeAllViews();android.content.SharedPreferences prefs=getSharedPreferences("drafts",0);for(String key:new TreeSet<String>(prefs.getAll().keySet())){Button b=new Button(this);b.setText(key);b.setAllCaps(false);draftTable.addView(b);b.setOnClickListener(v->new AlertDialog.Builder(this).setTitle(key).setItems(new String[]{"Load (replace current)","Delete"},(d,i)->{if(i==1){prefs.edit().remove(key).apply();drawDrafts();return;}try{JSONObject o=new JSONObject(prefs.getString(key,""));JSONArray a=o.getJSONArray("legs");ArrayList<double[]> next=new ArrayList<>();for(int j=0;j<a.length();j++){double[] l=new double[5];for(int z=0;z<5;z++)l[z]=a.getJSONArray(j).getDouble(z);next.add(l);}legs=next;editing=-1;expiry.setText(o.getString("expiry"));spot.setText(o.getString("spot"));refresh();show(1);}catch(Exception e){Toast.makeText(this,"Load failed",0).show();}}).show());}}
-double theoretical(double x){double p=0;for(double[] l:legs)p+=l[4]*l[2]*(bs(x,l[0],chartIv,chartDays/365,.06,(int)l[3])-l[1]);return p;}
-void chartSettings(){LinearLayout f=new LinearLayout(this);f.setOrientation(1);EditText[] e=new EditText[3];String[] names={"IV percent","Days remaining","Chart range ± percent"};double[] defaults={chartIv*100,chartDays,chartWidth*100};for(int i=0;i<3;i++){f.addView(cell(names[i],ink));e[i]=new EditText(this);e[i].setInputType(8194);e[i].setText(""+defaults[i]);f.addView(e[i]);}new AlertDialog.Builder(this).setTitle("Model chart assumptions").setView(f).setPositiveButton("Apply",(d,w)->{try{double v=n(e[0]),t=n(e[1]),z=n(e[2]);if(!(v>0&&v<=300&&t>=0&&t<=365&&z>=1&&z<=50))throw new Exception();chartIv=v/100;chartDays=t;chartWidth=z/100;graph.invalidate();}catch(Exception ex){Toast.makeText(this,"Invalid inputs",0).show();}}).show();}
-Spinner algoSignal; EditText algoEntry,algoSL,algoTP,algoBE; TextView algoResult,positionResult;
-void evaluateAlgo(){try{double entry=n(algoEntry),sl=n(algoSL),tp=n(algoTP),be=n(algoBE),x=n(spot);if(!(entry>0&&sl>0&&tp>0&&be>0&&x>0))throw new Exception("Invalid inputs");int dir=algoSignal.getSelectedItemPosition()==0?1:-1;double move=(x-entry)*dir;String action=move<=-sl?"STOP breached":move>=tp?"TARGET reached":move>=be?"Breakeven eligible":"Monitor";algoResult.setText(String.format(Locale.US,"Manual signal • %s\nMove %.1f points\nInitial stop %.1f\nTarget %.1f\n%s\nSnapshot only; no automatic order or Pine signal.",dir==1?"LONG":"SHORT",move,entry-dir*sl,entry+dir*tp,action));}catch(Exception e){algoResult.setText("Invalid strategy inputs");}}
-void paperOpen(){try{if(legs.isEmpty())throw new Exception("Add option legs first");if(getPreferences(0).contains("paperActive"))throw new Exception("Close existing paper position first");JSONObject o=new JSONObject();JSONArray a=new JSONArray();for(double[] l:legs){JSONArray r=new JSONArray();for(double x:l)r.put(x);a.put(r);}o.put("legs",a);o.put("expiry",expiry.getText().toString());o.put("entry",n(algoEntry));o.put("direction",algoSignal.getSelectedItemPosition()==0?1:-1);o.put("sl",n(algoSL));o.put("tp",n(algoTP));o.put("be",n(algoBE));o.put("opened",System.currentTimeMillis());getPreferences(0).edit().putString("paperActive",o.toString()).apply();paperView();show(7);}catch(Exception e){Toast.makeText(this,e.getMessage(),1).show();}}
-double paperPnl(JSONObject o)throws Exception{if(!o.getString("expiry").equals(chainExpiry))throw new Exception("Load matching expiry snapshot");JSONArray a=o.getJSONArray("legs");double p=0;for(int i=0;i<a.length();i++){JSONArray l=a.getJSONArray(i);p+=(quote(l.getDouble(0),l.getInt(3)).getDouble("last_price")-l.getDouble(1))*l.getDouble(2)*l.getDouble(4);}return p;}
-void paperView(){try{String raw=getPreferences(0).getString("paperActive","");String history=getPreferences(0).getString("paperHistory","");if(raw.isEmpty()){positionResult.setText("No open paper position\n"+history);return;}JSONObject o=new JSONObject(raw);String mark;try{mark=String.format(Locale.US,"Snapshot P&L ₹%.2f",paperPnl(o));}catch(Exception e){mark="P&L unavailable: "+e.getMessage();}positionResult.setText("OPEN PAPER POSITION\nExpiry "+o.getString("expiry")+"\nUnderlying entry "+o.getDouble("entry")+"\n"+mark+"\nBefore costs; not a broker position.\n"+history);}catch(Exception e){positionResult.setText("Journal read failed");}}
-void paperClose(){try{JSONObject o=new JSONObject(getPreferences(0).getString("paperActive",""));double p=paperPnl(o);new AlertDialog.Builder(this).setTitle("Close simulated position?").setMessage(String.format(Locale.US,"Snapshot P&L ₹%.2f before costs",p)).setPositiveButton("Close paper trade",(d,w)->{String h=getPreferences(0).getString("paperHistory","");getPreferences(0).edit().remove("paperActive").putString("paperHistory",String.format(Locale.US,"Closed %s • ₹%.2f\n",o.optString("expiry"),p)+h).apply();paperView();}).setNegativeButton("Cancel",null).show();}catch(Exception e){Toast.makeText(this,"No mark available: "+e.getMessage(),1).show();}}
-void brokerRead(String endpoint){String t=token.getText().toString(),id=client.getText().toString();new Thread(()->{HttpURLConnection h=null;try{h=(HttpURLConnection)new URL("https://api.dhan.co/v2/"+endpoint).openConnection();h.setConnectTimeout(15000);h.setReadTimeout(15000);h.setRequestProperty("access-token",t);h.setRequestProperty("client-id",id);int code=h.getResponseCode();if(code!=200)throw new Exception("HTTP "+code);String raw;try(Scanner sc=new Scanner(h.getInputStream(),"UTF-8")){raw=sc.useDelimiter("\\A").next();}Object parsed=new JSONTokener(raw).nextValue();String formatted=parsed instanceof JSONArray?((JSONArray)parsed).toString(2):parsed instanceof JSONObject?((JSONObject)parsed).toString(2):"Unexpected response";runOnUiThread(()->positionResult.setText(endpoint+" • read-only snapshot\n"+formatted));}catch(Exception e){runOnUiThread(()->positionResult.setText("Broker request failed: "+e.getMessage()));}finally{if(h!=null)h.disconnect();}}).start();}
-String aiPrompt(String objective,JSONObject request){return "OPTIONEDGE PRO — ADVANCED STRATEGY ANALYSIS AND MANAGEMENT REQUEST\nObjective: "+objective+"\nAnalyse supplied market structure, weekly range, OI changes, IV, Greeks, liquidity, strategy suitability and alternatives. Identify missing data. Assess entry day/time, confirmation, cancellation, overnight holding and expiry. Calculate spot shocks ±0.25, 0.5, 0.75, 1, 1.5, 2, 3 percent; IV shocks ±2, 5, 10 percentage points; time progression through expiry where model inputs permit. Label calculations versus estimates. Compare hold, close, reduce, hedge, shift strikes, restructure and roll for each material branch. Cover P01-P16 slow/strong up/down, narrow/wide range, breakout/breakdown, false breakouts, reversals, gaps, whipsaw and extreme moves; R01-R12 early/moderate/severe loss, risk limit, recovery, breakeven, early/moderate/high profit, drawdown, target, no feasible recovery; V01-V08 IV expansion/contraction/crush, VIX, skew and events; T01-T06 morning, afternoon, overnight, pre-expiry, expiry and roll; E01-E06 margin, stale data, liquidity, execution failure, risk limit and conflicts. Each branch: measurable trigger, confirmation, timing, exact verified contracts and quantities, alternatives, costs, cumulative P&L, remaining risk, revised payoff, next trigger and exit. Never reset cumulative loss on rolls. No invented quotes, margin, probabilities or simulation results. Return ONE JSON object with protocol OptionEdge/1.0, snapshotId echoed exactly, suitability, missingData, entryConditions, scenarios (array of objects), adjustments (array), exitRules, riskLimits, and optional paperExit {maxLoss,targetProfit} positive INR numbers. Unverified actions require manual approval. Only paper full exit rules are currently supported by the app; all other rules advisory.\nSNAPSHOT:\n"+request.toString();}
-void pasteManagement(){EditText e=new EditText(this);e.setMinLines(6);e.setGravity(Gravity.TOP);new AlertDialog.Builder(this).setTitle("Input AI analysis").setView(e).setPositiveButton("Import",(d,w)->{try{JSONObject p=new JSONObject(e.getText().toString());getPreferences(0).edit().putString("unvalidatedAiDraft",p.toString()).apply();reviewManagement();}catch(Exception ex){Toast.makeText(this,"Valid JSON required",1).show();}}).setNegativeButton("Cancel",null).show();}
-void reviewManagement(){try{JSONObject p=new JSONObject(getPreferences(0).getString("unvalidatedAiDraft",""));StringBuilder report=new StringBuilder();for(String key:new String[]{"suitability","missingData","entryConditions","scenarios","adjustments","exitRules","riskLimits","paperExit"}){report.append(key.toUpperCase(Locale.US)).append("\n");Object value=p.opt(key);report.append(value==null?"Not supplied":value instanceof JSONObject?((JSONObject)value).toString(2):value instanceof JSONArray?((JSONArray)value).toString(2):value.toString()).append("\n\n");}TextView t=new TextView(this);t.setText(report.toString());t.setTextIsSelectable(true);t.setPadding(dp(16),dp(12),dp(16),dp(12));ScrollView scroll=new ScrollView(this);scroll.addView(t);new AlertDialog.Builder(this).setTitle("Complete plan • unvalidated").setView(scroll).setPositiveButton("Close",null).show();}catch(Exception e){Toast.makeText(this,"Import AI JSON first",1).show();}}
-void deployApprovedPaper(){Toast.makeText(this,"Full pre-deployment validation is not implemented. Deployment blocked.",1).show();}
-void pickAiFile(){android.content.Intent i=new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT);i.addCategory(android.content.Intent.CATEGORY_OPENABLE);i.setType("*/*");i.putExtra(android.content.Intent.EXTRA_MIME_TYPES,new String[]{"application/json","text/plain","text/markdown","application/pdf","application/octet-stream"});startActivityForResult(i,7301);}
-@Override protected void onActivityResult(int request,int result,android.content.Intent data){super.onActivityResult(request,result,data);if(request!=7301||result!=RESULT_OK||data==null||data.getData()==null)return;importAiFile(data.getData());}
-void importAiFile(android.net.Uri uri){try{java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();try(java.io.InputStream in=getContentResolver().openInputStream(uri)){if(in==null)throw new Exception("Cannot open file");byte[] buf=new byte[8192];int n;while((n=in.read(buf))!=-1){if(out.size()+n>5000000)throw new Exception("File exceeds 5 MB");out.write(buf,0,n);}}byte[] bytes=out.toByteArray();boolean pdf=bytes.length>=5&&new String(bytes,0,5,java.nio.charset.StandardCharsets.US_ASCII).equals("%PDF-");String name="analysis-"+System.currentTimeMillis()+(pdf?".pdf":".txt");try(java.io.FileOutputStream file=openFileOutput(name,MODE_PRIVATE)){file.write(bytes);}getPreferences(0).edit().putString("latestAiReport",name).apply();if(!pdf){String raw=new String(bytes,java.nio.charset.StandardCharsets.UTF_8);try{JSONObject plan=new JSONObject(raw);getPreferences(0).edit().putString("unvalidatedAiDraft",plan.toString()).apply();}catch(Exception ignored){}}Toast.makeText(this,"Analysis saved locally; execution disabled",1).show();viewAiReport();}catch(Exception e){Toast.makeText(this,"Import failed: "+e.getMessage(),1).show();}}
-void viewAiReport(){try{String name=getPreferences(0).getString("latestAiReport","");if(name.isEmpty())throw new Exception("No report uploaded");java.io.File file=new java.io.File(getFilesDir(),name);if(name.endsWith(".pdf")){android.os.ParcelFileDescriptor fd=android.os.ParcelFileDescriptor.open(file,android.os.ParcelFileDescriptor.MODE_READ_ONLY);android.graphics.pdf.PdfRenderer renderer=new android.graphics.pdf.PdfRenderer(fd);LinearLayout pages=new LinearLayout(this);pages.setOrientation(1);int count=Math.min(renderer.getPageCount(),20);for(int i=0;i<count;i++){try(android.graphics.pdf.PdfRenderer.Page page=renderer.openPage(i)){int w=720,h=Math.min(1800,Math.max(1,w*page.getHeight()/page.getWidth()));Bitmap bmp=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);bmp.eraseColor(Color.WHITE);page.render(bmp,null,null,android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);ImageView image=new ImageView(this);image.setImageBitmap(bmp);image.setAdjustViewBounds(true);pages.addView(image);}}renderer.close();ScrollView scroll=new ScrollView(this);scroll.addView(pages);new AlertDialog.Builder(this).setTitle("PDF report • first "+count+" pages").setView(scroll).setPositiveButton("Close",null).show();}else{java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();try(java.io.FileInputStream in=new java.io.FileInputStream(file)){byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1)out.write(b,0,n);}String raw=new String(out.toByteArray(),java.nio.charset.StandardCharsets.UTF_8);new AlertDialog.Builder(this).setTitle("Imported report • unvalidated").setMessage(raw.substring(0,Math.min(raw.length(),50000))).setPositiveButton("Close",null).show();}}catch(Exception e){Toast.makeText(this,e.getMessage(),1).show();}}
-void aiExchange(){aiExchange("ADJUSTMENT");} void aiExchange(String objective){try{JSONObject request=new JSONObject();request.put("protocol","OptionEdge/1.0");request.put("objective",objective);request.put("snapshotId",java.util.UUID.randomUUID().toString());request.put("asOf",System.currentTimeMillis());request.put("symbol","NIFTY");request.put("expiry",expiry.getText().toString());request.put("spot",n(spot));JSONArray a=new JSONArray();for(double[] l:legs){JSONObject j=new JSONObject();j.put("strike",l[0]);j.put("premium",l[1]);j.put("quantity",l[2]);j.put("type",l[3]==0?"CE":"PE");j.put("side",l[4]>0?"BUY":"SELL");a.put(j);}request.put("legs",a);request.put("chain",chainExpiry.equals(expiry.getText().toString())?chain:JSONObject.NULL);request.put("dataStatus","Manual or last retrieved snapshot; not streaming");LinearLayout form=new LinearLayout(this);form.setOrientation(1);EditText risk=new EditText(this);risk.setHint("Maximum cumulative loss INR");risk.setInputType(8194);form.addView(risk);TextView info=new TextView(this);info.setText("Copy the strategy snapshot to your external AI app, then paste its JSON response below. No automatic execution.");form.addView(info);EditText response=new EditText(this);response.setHint("Paste external AI JSON plan");response.setMinLines(4);form.addView(response);Button share=new Button(this);share.setText("Share request with AI app");form.addView(share);share.setOnClickListener(v->{try{double limit=n(risk);if(!Double.isFinite(limit)||limit<=0||legs.isEmpty())throw new Exception();request.put("maxCumulativeLoss",limit);getPreferences(0).edit().putString("lastAiRequest",request.toString()).apply();android.content.Intent send=new android.content.Intent(android.content.Intent.ACTION_SEND);send.setType("text/plain");send.putExtra(android.content.Intent.EXTRA_TEXT,aiPrompt(objective,request));startActivity(android.content.Intent.createChooser(send,"Share strategy with AI"));}catch(Exception ex){Toast.makeText(this,"Add legs and valid risk limit",0).show();}});Button upload=new Button(this);upload.setText("Upload analysis file");form.addView(upload);upload.setOnClickListener(v->pickAiFile());AlertDialog d=new AlertDialog.Builder(this).setTitle("AI • "+objective).setView(form).setNeutralButton("Copy request",null).setPositiveButton("Save draft",null).setNegativeButton("Close",null).create();d.show();d.getButton(-3).setOnClickListener(v->{try{double limit=n(risk);if(!Double.isFinite(limit)||limit<=0||legs.isEmpty())throw new Exception();request.put("maxCumulativeLoss",limit);getPreferences(0).edit().putString("lastAiRequest",request.toString()).apply();String prompt=aiPrompt(objective,request);((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("AI request",prompt));Toast.makeText(this,"Request copied",0).show();}catch(Exception ex){Toast.makeText(this,"Add legs and valid risk limit",0).show();}});d.getButton(-1).setOnClickListener(v->{try{JSONObject plan=new JSONObject(response.getText().toString());getPreferences(0).edit().putString("unvalidatedAiDraft",plan.toString()).apply();Toast.makeText(this,"Saved unvalidated draft; execution disabled",1).show();d.dismiss();}catch(Exception ex){response.setError("Valid JSON object required");}});}catch(Exception ex){Toast.makeText(this,"Invalid strategy inputs",0).show();}}
-void scenarioMatrix(){try{double x=n(spot);if(!Double.isFinite(x)||x<=0||legs.isEmpty())throw new Exception();StringBuilder b=new StringBuilder("Expiry P&L before costs\n");for(int m:new int[]{-1000,-500,-300,-100,0,100,300,500,1000})b.append(String.format(Locale.US,"%+d pts   INR %.2f\n",m,payoff(Math.max(0,x+m))));new AlertDialog.Builder(this).setTitle("Scenario matrix").setMessage(b.toString()).setPositiveButton("OK",null).show();}catch(Exception ex){Toast.makeText(this,"Add legs and valid spot",0).show();}}
-void scenario(){EditText e=new EditText(this);e.setInputType(8194);e.setText(spot.getText());new AlertDialog.Builder(this).setTitle("Expiry scenario: NIFTY spot").setView(e).setPositiveButton("Calculate",(d,w)->{try{double x=n(e);if(!Double.isFinite(x)||x<0)throw new Exception();new AlertDialog.Builder(this).setMessage(String.format(Locale.US,"Expiry P&L: INR %.2f (before costs)",payoff(x))).setPositiveButton("OK",null).show();}catch(Exception ex){Toast.makeText(this,"Invalid spot",0).show();}}).setNegativeButton("Cancel",null).show();} void editLeg(){String[] names=new String[legs.size()];for(int i=0;i<names.length;i++){double[] l=legs.get(i);names[i]=(l[4]>0?"BUY ":"SELL ")+l[0]+(l[3]==0?" CE":" PE");}new AlertDialog.Builder(this).setTitle("Select leg").setItems(names,(d,i)->new AlertDialog.Builder(this).setItems(new String[]{"Edit","Remove"},(a,j)->{if(j==1){legs.remove(i);editing=-1;refresh();}else{double[] l=legs.get(i);editing=i;strike.setText(""+l[0]);premium.setText(""+l[1]);qty.setText(""+l[2]);type.setSelection((int)l[3]);side.setSelection(l[4]>0?0:1);output.setText("Editing leg "+(i+1)+": change fields and tap Add leg to replace.");}}).show()).show();}
-void save(){try{JSONArray a=new JSONArray();for(double[] l:legs){JSONArray row=new JSONArray();for(double x:l)row.put(x);a.put(row);}getPreferences(0).edit().putString("legs",a.toString()).putString("expiry",expiry.getText().toString()).apply();Toast.makeText(this,"Strategy saved",0).show();}catch(Exception e){output.setText("Save failed");}}
-void restore(){try{JSONArray a=new JSONArray(getPreferences(0).getString("legs","[]"));legs.clear();editing=-1;for(int i=0;i<a.length();i++){double[] l=new double[5];for(int j=0;j<5;j++)l[j]=a.getJSONArray(i).getDouble(j);legs.add(l);}expiry.setText(getPreferences(0).getString("expiry",""));refresh();}catch(Exception e){output.setText("Restore failed");}}
-void strategyCards(){label("READY-MADE STRATEGIES");String[] groups={"Bullish","Bearish","Neutral","Volatile"};String[][] names={{"Bull call spread","Bull put spread"},{"Bear put spread","Bear call spread"},{"Iron condor","Iron fly"},{"Long straddle","Long strangle"}};for(int i=0;i<groups.length;i++){label(groups[i]);LinearLayout row=new LinearLayout(this);for(String name:names[i]){Button b=new Button(this);b.setAllCaps(false);b.setText(name);b.setTextColor(accent);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(panel));row.addView(b,new LinearLayout.LayoutParams(0,dp(64),1));b.setOnClickListener(v->templates(name));}root.addView(row);}button("All strategy templates",()->templates());} void templates(){templates(null);} void templates(String chosen){String[] names={"Iron condor","Bull put spread","Bear call spread","Iron fly","Long straddle","Bull call spread","Bear put spread","Short strangle","Long strangle","Call ratio spread"};android.content.DialogInterface.OnClickListener pick=(d,i)->{try{if(chain==null||!chainExpiry.equals(expiry.getText().toString()))throw new Exception("Fetch option chain for selected expiry first");if(!legs.isEmpty())throw new Exception("Clear existing legs before applying a template");double atm=Math.round(n(spot)/50)*50,q=n(qty);double[][][] defs={{{-200,1,1},{-100,1,-1},{100,0,-1},{200,0,1}},{{-200,1,1},{-100,1,-1}},{{100,0,-1},{200,0,1}},{{-100,1,1},{0,1,-1},{0,0,-1},{100,0,1}},{{0,0,1},{0,1,1}},{{0,0,1},{100,0,-1}},{{0,1,1},{-100,1,-1}},{{-100,1,-1},{100,0,-1}},{{-100,1,1},{100,0,1}},{{0,0,1},{100,0,-1},{100,0,-1}}};ArrayList<double[]> next=new ArrayList<>();for(double[] x:defs[i]){double k=atm+x[0];JSONObject row=null;Iterator<String> it=chain.keys();while(it.hasNext()){String key=it.next();if(Double.parseDouble(key)==k){row=chain.getJSONObject(key);break;}}if(row==null)throw new Exception("Strike missing: "+k);double p=row.getJSONObject(x[1]==0?"ce":"pe").getDouble("last_price");next.add(new double[]{k,p,q,x[1],x[2]});}legs=next;editing=-1;refresh();}catch(Exception e){Toast.makeText(this,e.getMessage(),1).show();}};if(chosen==null)new AlertDialog.Builder(this).setTitle("Choose template").setItems(names,pick).show();else for(int i=0;i<names.length;i++)if(names[i].equalsIgnoreCase(chosen)){pick.onClick(null,i);break;}}
-class Graph extends View{Paint p=new Paint(3);Graph(){super(MainActivity.this);}protected void onDraw(Canvas c){super.onDraw(c);double center;try{center=n(spot);}catch(Exception e){center=25000;}double lo=Math.max(0,center*(1-chartWidth)),hi=center*(1+chartWidth);if(hi<=lo)return;double m=1;for(int i=0;i<=100;i++)m=Math.max(m,Math.max(Math.abs(payoff(lo+(hi-lo)*i/100)),Math.abs(theoretical(lo+(hi-lo)*i/100))));float w=getWidth(),h=getHeight();p.setColor(ink);p.setTextSize(22);c.drawLine(0,h/2,w,h/2,p);c.drawText("0",4,h/2-5,p);c.drawText(String.format(Locale.US,"%.0f",m),4,50,p);c.drawText(String.format(Locale.US,"%.0f",-m),4,h-35,p);c.drawText(String.format(Locale.US,"%.0f",lo),4,h-5,p);c.drawText(String.format(Locale.US,"%.0f",hi),w-85,h-5,p);p.setColor(accent);p.setStrokeWidth(4);for(int i=1;i<=100;i++){p.setColor(payoff(lo+(hi-lo)*i/100)>=0?0xff00875a:0xffc03939);c.drawLine(w*(i-1)/100,h/2-(float)(payoff(lo+(hi-lo)*(i-1)/100)/m*h*.45),w*i/100,h/2-(float)(payoff(lo+(hi-lo)*i/100)/m*h*.45),p);}p.setColor(accent);for(int i=1;i<=100;i++)c.drawLine(w*(i-1)/100,h/2-(float)(theoretical(lo+(hi-lo)*(i-1)/100)/m*h*.45),w*i/100,h/2-(float)(theoretical(lo+(hi-lo)*i/100)/m*h*.45),p);p.setColor(ink);p.setTextSize(24);c.drawText("Expiry (red/green) • Model (blue)",10,28,p);}}}
+
+import android.app.*;
+import android.graphics.*;
+import android.os.*;
+import android.view.*;
+import android.widget.*;
+import java.net.*;
+import java.util.*;
+import org.json.*;
+
+public class MainActivity extends Activity {
+  LinearLayout root, shell, tabs, pages;
+  LinearLayout[] screens = new LinearLayout[8];
+  Button[] nav = new Button[8];
+  TextView status;
+  int active = 0;
+
+  int dp(int n) {
+    return (int) (n * getResources().getDisplayMetrics().density + .5f);
+  }
+
+  void show(int i) {
+    active = i;
+    for (int j = 0; j < 8; j++) {
+      ((View) screens[j].getParent()).setVisibility(j == i ? View.VISIBLE : View.GONE);
+      nav[j].setTextColor(j == i ? accent : ink);
+    }
+    if (i == 2 && graph != null) refresh();
+    if (i == 7 && cards != null) render();
+    if (i == 4 && chainTable != null) drawChain();
+    if (i == 5 && draftTable != null) drawDrafts();
+  }
+
+  void heading(String a, String b) {
+    TextView t = new TextView(this);
+    t.setText(a);
+    t.setTextColor(ink);
+    t.setTextSize(23);
+    t.setTypeface(null, 1);
+    root.addView(t);
+    label(b);
+  }
+
+  JSONObject chain;
+  String chainExpiry = "";
+  int editing = -1;
+  final int bg = 0xff0b1220, panel = 0xff182538, ink = 0xffe2e8f0, accent = 0xff60a5fa;
+  EditText client, token, expiry, strike, premium, qty, spot;
+  Spinner type, side;
+  TextView output;
+  LinearLayout legTable, chainTable, draftTable;
+  double chartIv = .15, chartDays = 2, chartWidth = .05, selectedSpot = Double.NaN;
+  ArrayList<double[]> legs = new ArrayList<>();
+  Graph graph;
+
+  EditText field(String hint, String value) {
+    label(hint);
+    EditText e = new EditText(this);
+    e.setTextColor(ink);
+    e.setHintTextColor(0xff94a3b8);
+    e.setTextSize(15);
+    e.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff64748b));
+    e.setSingleLine(true);
+    e.setHint(hint);
+    e.setText(value);
+    root.addView(e);
+    return e;
+  }
+
+  void label(String s) {
+    TextView t = new TextView(this);
+    t.setText(s);
+    t.setTextColor(ink);
+    t.setTextSize(14);
+    t.setPadding(0, dp(5), 0, dp(2));
+    root.addView(t);
+  }
+
+  void button(String s, Runnable r) {
+    Button b = new Button(this);
+    b.setText(s);
+    b.setAllCaps(false);
+    b.setTextColor(ink);
+    android.graphics.drawable.GradientDrawable card =
+        new android.graphics.drawable.GradientDrawable();
+    card.setColor(panel);
+    card.setCornerRadius(dp(12));
+    b.setBackground(card);
+    LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, dp(48));
+    bp.setMargins(0, dp(4), 0, dp(4));
+    root.addView(b, bp);
+    b.setOnClickListener(v -> r.run());
+  }
+
+  Spinner spinner(String... a) {
+    Spinner s = new Spinner(this);
+    s.setBackgroundTintList(android.content.res.ColorStateList.valueOf(ink));
+    s.setAdapter(
+        new ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, a) {
+          public View getView(int p, View v, android.view.ViewGroup g) {
+            TextView t = (TextView) super.getView(p, v, g);
+            t.setTextColor(ink);
+            t.setPadding(dp(8), dp(8), dp(8), dp(8));
+            return t;
+          }
+
+          public View getDropDownView(int p, View v, android.view.ViewGroup g) {
+            TextView t = (TextView) super.getDropDownView(p, v, g);
+            t.setTextColor(ink);
+            t.setBackgroundColor(panel);
+            t.setPadding(dp(12), dp(12), dp(12), dp(12));
+            return t;
+          }
+        });
+    root.addView(s);
+    return s;
+  }
+
+  double n(EditText e) {
+    return Double.parseDouble(e.getText().toString());
+  }
+
+  public void onCreate(Bundle savedInstanceState) {
+    super.onCreate(savedInstanceState);
+    getWindow().setStatusBarColor(bg);
+    getWindow().setNavigationBarColor(bg);
+    shell = new LinearLayout(this);
+    shell.setOrientation(1);
+    shell.setBackgroundColor(bg);
+    shell.setOnApplyWindowInsetsListener(
+        (v, i) -> {
+          v.setPadding(0, i.getSystemWindowInsetTop(), 0, i.getSystemWindowInsetBottom());
+          return i;
+        });
+    setContentView(shell);
+    TextView brand = new TextView(this);
+    brand.setText("OptionEdge  PRO  •  V9");
+    brand.setTextColor(accent);
+    brand.setTextSize(21);
+    brand.setTypeface(null, 1);
+    brand.setPadding(dp(16), dp(12), dp(16), dp(8));
+    shell.addView(brand);
+    status = new TextView(this);
+    status.setText("NIFTY  /  Manual mode");
+    status.setTextColor(ink);
+    status.setPadding(dp(16), 0, dp(16), dp(8));
+    shell.addView(status);
+    pages = new LinearLayout(this);
+    pages.setOrientation(1);
+    shell.addView(pages, new LinearLayout.LayoutParams(-1, 0, 1));
+    for (int i = 0; i < 8; i++) {
+      ScrollView sc = new ScrollView(this);
+      screens[i] = new LinearLayout(this);
+      screens[i].setOrientation(1);
+      screens[i].setPadding(dp(16), dp(8), dp(16), dp(16));
+      sc.addView(screens[i]);
+      pages.addView(sc, new LinearLayout.LayoutParams(-1, -1));
+      final int index = i;
+    }
+    tabs = new LinearLayout(this);
+    tabs.setBackgroundColor(panel);
+    HorizontalScrollView navScroll = new HorizontalScrollView(this);
+    navScroll.setHorizontalScrollBarEnabled(false);
+    navScroll.addView(tabs);
+    shell.addView(navScroll);
+    String[] names = {"Home", "Builder", "Risk", "Login", "Chain", "Drafts", "Algo", "Trades"};
+    for (int i = 0; i < 8; i++) {
+      final int index = i;
+      nav[i] = new Button(this);
+      nav[i].setText(names[i]);
+      nav[i].setTextSize(12);
+      nav[i].setSingleLine(true);
+      nav[i].setMinWidth(0);
+      nav[i].setPadding(0, 0, 0, 0);
+      nav[i].setAllCaps(false);
+      nav[i].setBackgroundColor(panel);
+      if (i == 0 || i == 4 || i == 1 || i == 7) {}
+      nav[i].setOnClickListener(v -> show(index));
+    }
+    tabs.addView(nav[0], new LinearLayout.LayoutParams(dp(85), dp(56)));
+    tabs.addView(nav[4], new LinearLayout.LayoutParams(dp(85), dp(56)));
+    tabs.addView(nav[1], new LinearLayout.LayoutParams(dp(85), dp(56)));
+    tabs.addView(nav[7], new LinearLayout.LayoutParams(dp(85), dp(56)));
+    nav[4].setText("Analysis");
+    nav[7].setText("Manager");
+    root = screens[3];
+    heading("Connection", "Dhan API credentials • session only");
+    client = field("Dhan client ID", "");
+    token = field("Dhan access token", "");
+    token.setInputType(129);
+    token.setSaveEnabled(false);
+    root = screens[0];
+    heading("Market overview", "NIFTY index • select contract expiry");
+    expiry = field("Expiry YYYY-MM-DD", "");
+    button("Dhan connection settings", () -> show(3));
+    button("Load available expiries", () -> expiries());
+    button("Fetch NIFTY option chain", () -> fetch());
+    button("Open option chain", () -> show(4));
+    button("Strategy workspace", () -> show(1));
+    button("Draft portfolios", () -> show(5));
+    button("Market analytics • PCR / max pain", () -> marketStats());
+    spot = field("Underlying spot", "25000");
+    root = screens[1];
+    heading("Advanced Strategy Builder", "Single-expiry workspace • quantity in units");
+    label("Tap a leg to edit  •  Hold to remove");
+    workspaceSummary = new TextView(this);
+    workspaceSummary.setTextColor(ink);
+    workspaceSummary.setTextSize(18);
+    root.addView(workspaceSummary);
+    legTable = new LinearLayout(this);
+    legTable.setOrientation(1);
+    root.addView(legTable);
+    LinearLayout bar = new LinearLayout(this);
+    root.addView(bar);
+    LinearLayout content = new LinearLayout(this);
+    content.setOrientation(1);
+    root.addView(content);
+    LinearLayout[] sections = new LinearLayout[4];
+    String[] titles = {"Build", "Payoff", "AI Plan", "Monitor"};
+    for (int j = 0; j < 4; j++) {
+      final int index = j;
+      Button b = new Button(this);
+      b.setText(titles[j]);
+      b.setAllCaps(false);
+      b.setTextColor(ink);
+      b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(panel));
+      bar.addView(b, new LinearLayout.LayoutParams(0, dp(48), 1));
+      sections[j] = new LinearLayout(this);
+      sections[j].setOrientation(1);
+      content.addView(sections[j]);
+      sections[j].setVisibility(j == 0 ? View.VISIBLE : View.GONE);
+      b.setOnClickListener(
+          v -> {
+            for (int k = 0; k < 4; k++)
+              sections[k].setVisibility(k == index ? View.VISIBLE : View.GONE);
+            if (index == 1) refresh();
+            if (index == 3) updateWorkspace();
+          });
+    }
+    root = sections[0];
+    button("Choose from option chain", () -> show(4));
+    strategyCards();
+    label("Option type");
+    type = spinner("CALL", "PUT");
+    label("Transaction");
+    side = spinner("BUY", "SELL");
+    strike = field("Strike", "25000");
+    premium = field("Premium", "100");
+    qty = field("Quantity (units)", "65");
+    button(
+        "Add leg",
+        () -> {
+          try {
+            double k = n(strike), p = n(premium), q = n(qty);
+            if (!Double.isFinite(k)
+                || !Double.isFinite(p)
+                || !Double.isFinite(q)
+                || k <= 0
+                || p < 0
+                || q <= 0
+                || q != Math.floor(q)) throw new Exception();
+            double[] leg = {
+              k, p, q, type.getSelectedItemPosition(), side.getSelectedItemPosition() == 0 ? 1 : -1
+            };
+            if (editing >= 0 && editing < legs.size()) legs.set(editing, leg);
+            else legs.add(leg);
+            editing = -1;
+            refresh();
+          } catch (Exception e) {
+            Toast.makeText(this, "Enter valid leg values", 0).show();
+          }
+        });
+    button("Save strategy", () -> save());
+    button("Restore strategy", () -> restore());
+    button(
+        "Clear legs",
+        () -> {
+          legs.clear();
+          editing = -1;
+          refresh();
+        });
+    root = sections[1];
+    workspaceGraph = new Graph();
+    root.addView(workspaceGraph, new LinearLayout.LayoutParams(-1, dp(250)));
+    workspaceScenario = new TextView(this);
+    workspaceScenario.setTextColor(ink);
+    root.addView(workspaceScenario);
+    SeekBar seek = new SeekBar(this);
+    seek.setMax(2000);
+    seek.setProgress(1000);
+    root.addView(seek);
+    seek.setOnSeekBarChangeListener(
+        new SeekBar.OnSeekBarChangeListener() {
+          public void onStartTrackingTouch(SeekBar b) {}
+
+          public void onStopTrackingTouch(SeekBar b) {}
+
+          public void onProgressChanged(SeekBar b, int p, boolean user) {
+            workspaceMove = p - 1000;
+            updateWorkspace();
+          }
+        });
+    button("Compare price, IV, skew & time", () -> lab(null));
+    button("Scenario matrix", () -> scenarioMatrix());
+    button("Greeks and MTM", () -> analytics());
+    root = sections[2];
+    cap = field("Original maximum loss • INR", "1000");
+    fee = field("Cost per leg per fill • INR", "20");
+    button("Export V9 management request", () -> requestPlan(null));
+    label("External AI • advisory analysis");
+    button("Share strategy with AI • complete proforma", () -> aiExchange("COMPLETE"));
+    button("Suitability and entry", () -> aiExchange("SUITABILITY"));
+    button("Adjustment plan", () -> aiExchange("ADJUSTMENT"));
+    button("Review / reanalyse", () -> aiExchange("REVIEW"));
+    button("Upload AI analysis file", () -> pickAiFile());
+    button("View imported report", () -> viewAiReport());
+    button("Input AI analysis / paste JSON", () -> pasteManagement());
+    button("Review complete management plan", () -> reviewManagement());
+    button("Paper trade • approved plan required", () -> deployApprovedPaper());
+    button(
+        "Deploy live • unavailable",
+        () -> Toast.makeText(this, "Live execution engine not implemented", 1).show());
+    button("Validate paper exit plan", () -> validateExitPlan());
+    root = sections[3];
+    workspaceMonitor = new TextView(this);
+    workspaceMonitor.setTextColor(ink);
+    root.addView(workspaceMonitor);
+    button("Paper trade • approved plan required", () -> deployApprovedPaper());
+    button(
+        "Deploy live • unavailable",
+        () -> Toast.makeText(this, "Live execution engine not implemented", 1).show());
+    button("Refresh and evaluate paper plan", () -> fetch());
+    button("Close paper position", () -> paperClose());
+    button(
+        "Disarm paper automation",
+        () -> {
+          getPreferences(0).edit().remove("armedExitPlan").apply();
+          updateWorkspace();
+        });
+    root = screens[2];
+    heading("Risk & payoff", "Expiry analysis • before transaction costs");
+    button("Scenario P&L", () -> scenario());
+    button("Expected range (IV)", () -> range());
+    button("T+0 model & probability", () -> model());
+    button("Defined-risk capital estimate", () -> capital());
+    button("Mark-to-market & Greeks", () -> analytics());
+    button("Chart settings • IV / time / zoom", () -> chartSettings());
+    output = new TextView(this);
+    output.setTextColor(ink);
+    output.setTextSize(16);
+    root.addView(output);
+    graph = new Graph();
+    root.addView(graph, new LinearLayout.LayoutParams(-1, dp(260)));
+    root = screens[4];
+    heading("Analysis", "Option chain • market intelligence");
+    button("PCR / max pain", () -> marketStats());
+    button("Risk and payoff", () -> show(2));
+    button("Refresh snapshot", () -> fetch());
+    chainTable = new LinearLayout(this);
+    chainTable.setOrientation(1);
+    root.addView(chainTable);
+    root = screens[5];
+    heading("Draft portfolios", "Named local strategies • simulated only");
+    button("Save current as new draft", () -> saveDraft());
+    draftTable = new LinearLayout(this);
+    draftTable.setOrientation(1);
+    root.addView(draftTable);
+    drawDrafts();
+    root = screens[6];
+    heading("NIFTY 5m • Strategy control", "Manual confirmed signal input • paper mode");
+    algoSignal = spinner("LONG", "SHORT");
+    algoEntry = field("Underlying entry", "25000");
+    algoSL = field("Stop distance", "100");
+    algoTP = field("Target distance", "350");
+    algoBE = field("Breakeven trigger", "70");
+    button("Evaluate current spot", () -> evaluateAlgo());
+    button("Save paper position from editor", () -> deployApprovedPaper());
+    algoResult = new TextView(this);
+    algoResult.setTextColor(ink);
+    root.addView(algoResult);
+    root = screens[7];
+    heading("Position Manager", "NIFTY  /  Paper baskets  •  Broker read-only");
+    manager();
+    heading("Broker & legacy journal", "Manual snapshot tools");
+    button("Fetch Dhan positions", () -> brokerRead("positions"));
+    button("Fetch Dhan orders", () -> brokerRead("orders"));
+    button("Fetch funds", () -> brokerRead("fundlimit"));
+    button("Refresh paper journal", () -> paperView());
+    button("Close paper position at snapshot", () -> paperClose());
+    positionResult = new TextView(this);
+    positionResult.setTextColor(ink);
+    root.addView(positionResult);
+    paperView();
+    refresh();
+    show(0);
+  }
+
+  double payoff(double x) {
+    double y = 0;
+    for (double[] l : legs)
+      y += l[4] * l[2] * (Math.max(0, l[3] == 0 ? x - l[0] : l[0] - x) - l[1]);
+    return y;
+  }
+
+  void refresh() {
+    drawLegs();
+    updateWorkspace();
+    if (legs.isEmpty()) {
+      output.setText("No strategy legs yet");
+      graph.invalidate();
+      return;
+    }
+    StringBuilder s = new StringBuilder();
+    TreeSet<Double> ks = new TreeSet<>();
+    ks.add(0.0);
+    double slope = 0;
+    for (double[] l : legs) {
+      ks.add(l[0]);
+      if (l[3] == 0) slope += l[4] * l[2];
+      s.append(l[4] > 0 ? "BUY " : "SELL ")
+          .append(l[3] == 0 ? "CE " : "PE ")
+          .append(l[0])
+          .append(" @ ")
+          .append(l[1])
+          .append(" x ")
+          .append(l[2])
+          .append("\n");
+    }
+    double min = Double.POSITIVE_INFINITY, max = Double.NEGATIVE_INFINITY;
+    Double prev = null;
+    String be = "";
+    for (double k : ks) {
+      double p = payoff(k);
+      min = Math.min(min, p);
+      max = Math.max(max, p);
+      if (prev != null && p * payoff(prev) < 0)
+        be +=
+            String.format(
+                Locale.US, "%.2f ", prev - payoff(prev) * (k - prev) / (p - payoff(prev)));
+      if (p == 0) be += k + " ";
+      prev = k;
+    }
+    if (prev != null && slope != 0 && -payoff(prev) / slope > 0)
+      be += String.format(Locale.US, "%.2f", prev - payoff(prev) / slope);
+    s.append("Expiry P&L before brokerage and taxes\n");
+    s.append("Max profit: ")
+        .append(slope > 0 ? "Unlimited" : String.format(Locale.US, "%.2f", max))
+        .append("\nMax loss: ")
+        .append(slope < 0 ? "Unlimited" : Math.max(0, -min))
+        .append("\nBreakeven: ")
+        .append(be);
+    output.setText(s);
+    graph.invalidate();
+  }
+
+  long fetchSequence;
+
+  void fetch() {
+    long sequence = ++fetchSequence, started = SystemClock.elapsedRealtime();
+    String c = client.getText().toString(),
+        t = token.getText().toString(),
+        e = expiry.getText().toString();
+    new Thread(
+            () -> {
+              try {
+                HttpURLConnection h =
+                    (HttpURLConnection)
+                        new URL("https://api.dhan.co/v2/optionchain").openConnection();
+                h.setRequestMethod("POST");
+                h.setConnectTimeout(15000);
+                h.setReadTimeout(15000);
+                h.setRequestProperty("access-token", t);
+                h.setRequestProperty("client-id", c);
+                h.setRequestProperty("Content-Type", "application/json");
+                h.setDoOutput(true);
+                JSONObject j = new JSONObject();
+                j.put("UnderlyingScrip", 13);
+                j.put("UnderlyingSeg", "IDX_I");
+                j.put("Expiry", e);
+                h.getOutputStream().write(j.toString().getBytes("UTF-8"));
+                int httpStatus = h.getResponseCode();
+                if (httpStatus != 200) throw new Exception("HTTP " + httpStatus);
+                String raw = new Scanner(h.getInputStream(), "UTF-8").useDelimiter("\\A").next();
+                JSONObject d = new JSONObject(raw).getJSONObject("data");
+                JSONObject oc = d.getJSONObject("oc");
+                ArrayList<String> rows = new ArrayList<>();
+                ArrayList<String> keys = new ArrayList<>();
+                Iterator<String> it = oc.keys();
+                while (it.hasNext()) keys.add(it.next());
+                keys.sort((a, b) -> Double.compare(Double.parseDouble(a), Double.parseDouble(b)));
+                for (String k : keys) {
+                  JSONObject o = oc.getJSONObject(k);
+                  JSONObject ce = o.optJSONObject("ce"), pe = o.optJSONObject("pe");
+                  if (ce == null || pe == null) {
+                    rows.add(k + " | unavailable");
+                    continue;
+                  }
+                  rows.add(
+                      k
+                          + " | CE "
+                          + ce.optDouble("last_price")
+                          + " | PE "
+                          + pe.optDouble("last_price")
+                          + "\\nOI "
+                          + ce.optLong("oi")
+                          + " / "
+                          + pe.optLong("oi")
+                          + " | IV "
+                          + ce.optDouble("implied_volatility")
+                          + " / "
+                          + pe.optDouble("implied_volatility"));
+                }
+                runOnUiThread(
+                    () -> {
+                      if (sequence != fetchSequence) return;
+                      chain = oc;
+                      chainExpiry = e;
+                      spot.setText(d.optString("last_price"));
+                      status.setText(
+                          "NIFTY  " + d.optString("last_price") + "  |  " + e + "  • snapshot");
+                      refresh();
+                      evaluatePaperExit(SystemClock.elapsedRealtime() - started);
+                      show(4);
+                    });
+              } catch (Exception ex) {
+                runOnUiThread(
+                    () -> {
+                      if (sequence != fetchSequence) return;
+                      status.setText("Dhan request failed");
+                      new AlertDialog.Builder(this)
+                          .setMessage("Dhan request failed: " + ex.getMessage())
+                          .setPositiveButton("OK", null)
+                          .show();
+                    });
+              }
+            })
+        .start();
+  }
+
+  void expiries() {
+    String c = client.getText().toString(), t = token.getText().toString();
+    new Thread(
+            () -> {
+              try {
+                HttpURLConnection h =
+                    (HttpURLConnection)
+                        new URL("https://api.dhan.co/v2/optionchain/expirylist").openConnection();
+                h.setRequestMethod("POST");
+                h.setConnectTimeout(15000);
+                h.setReadTimeout(15000);
+                h.setRequestProperty("access-token", t);
+                h.setRequestProperty("client-id", c);
+                h.setRequestProperty("Content-Type", "application/json");
+                h.setDoOutput(true);
+                h.getOutputStream()
+                    .write(
+                        "{\"UnderlyingScrip\":13,\"UnderlyingSeg\":\"IDX_I\"}".getBytes("UTF-8"));
+                JSONArray a =
+                    new JSONObject(
+                            new Scanner(h.getInputStream(), "UTF-8").useDelimiter("\\A").next())
+                        .getJSONArray("data");
+                String[] dates = new String[a.length()];
+                for (int i = 0; i < a.length(); i++) dates[i] = a.getString(i);
+                runOnUiThread(
+                    () ->
+                        new AlertDialog.Builder(this)
+                            .setTitle("Select expiry")
+                            .setItems(dates, (d, i) -> expiry.setText(dates[i]))
+                            .show());
+              } catch (Exception ex) {
+                runOnUiThread(
+                    () ->
+                        new AlertDialog.Builder(this)
+                            .setMessage("Expiry request failed: " + ex.getMessage())
+                            .setPositiveButton("OK", null)
+                            .show());
+              }
+            })
+        .start();
+  }
+
+  JSONObject quote(double k, int type) throws Exception {
+    if (chain == null || !chainExpiry.equals(expiry.getText().toString()))
+      throw new Exception("Load the matching expiry first");
+    Iterator<String> it = chain.keys();
+    while (it.hasNext()) {
+      String key = it.next();
+      if (Double.parseDouble(key) == k)
+        return chain.getJSONObject(key).getJSONObject(type == 0 ? "ce" : "pe");
+    }
+    throw new Exception("Strike unavailable");
+  }
+
+  void browse() {
+    try {
+      if (chain == null || !chainExpiry.equals(expiry.getText().toString()))
+        throw new Exception("Fetch matching option chain first");
+      ScrollView sc = new ScrollView(this);
+      LinearLayout list = new LinearLayout(this);
+      list.setOrientation(1);
+      sc.addView(list);
+      ArrayList<Double> keys = new ArrayList<>();
+      Iterator<String> it = chain.keys();
+      while (it.hasNext()) keys.add(Double.parseDouble(it.next()));
+      Collections.sort(keys);
+      double center = n(spot);
+      AlertDialog dialog =
+          new AlertDialog.Builder(this)
+              .setTitle("Option chain • tap CE or PE")
+              .setView(sc)
+              .setNegativeButton("Close", null)
+              .create();
+      for (double k : keys) {
+        if (Math.abs(k - center) > 1000) continue;
+        LinearLayout row = new LinearLayout(this);
+        for (int t = 0; t < 2; t++) {
+          final int cp = t;
+          JSONObject q = quote(k, t);
+          Button b = new Button(this);
+          b.setAllCaps(false);
+          b.setText(
+              String.format(
+                  Locale.US,
+                  "%.0f %s\n₹%.2f | IV %.1f\nOI %d",
+                  k,
+                  t == 0 ? "CE" : "PE",
+                  q.getDouble("last_price"),
+                  q.optDouble("implied_volatility"),
+                  q.optLong("oi")));
+          b.setTextSize(12);
+          row.addView(b, new LinearLayout.LayoutParams(0, -2, 1));
+          b.setOnClickListener(
+              v -> {
+                type.setSelection(cp);
+                strike.setText("" + k);
+                premium.setText(q.optString("last_price"));
+                dialog.dismiss();
+                show(1);
+              });
+        }
+        list.addView(row);
+      }
+      dialog.show();
+    } catch (Exception e) {
+      Toast.makeText(this, e.getMessage(), 1).show();
+    }
+  }
+
+  void analytics() {
+    try {
+      if (legs.isEmpty()) throw new Exception("Add strategy legs first");
+      double pnl = 0;
+      double[] sums = new double[4];
+      String[] names = {"delta", "gamma", "theta", "vega"};
+      boolean complete = true;
+      for (double[] l : legs) {
+        JSONObject q = quote(l[0], (int) l[3]);
+        pnl += (q.getDouble("last_price") - l[1]) * l[2] * l[4];
+        JSONObject g = q.optJSONObject("greeks");
+        for (int i = 0; i < 4; i++) {
+          if (g == null || !g.has(names[i]) || !Double.isFinite(g.optDouble(names[i])))
+            complete = false;
+          else sums[i] += g.optDouble(names[i]) * l[2] * l[4];
+        }
+      }
+      String msg = String.format(Locale.US, "Snapshot P&L: ₹%.2f (before costs)", pnl);
+      if (complete)
+        for (int i = 0; i < 4; i++)
+          msg += String.format(Locale.US, "\n%s: %.3f", names[i], sums[i]);
+      else msg += "\nGreeks unavailable for one or more legs";
+      new AlertDialog.Builder(this)
+          .setTitle("Position analytics")
+          .setMessage(msg)
+          .setPositiveButton("OK", null)
+          .show();
+    } catch (Exception e) {
+      Toast.makeText(this, e.getMessage(), 1).show();
+    }
+  }
+
+  void range() {
+    try {
+      double x = n(spot);
+      double k = Math.round(x / 50) * 50;
+      double iv =
+          (quote(k, 0).getDouble("implied_volatility")
+                  + quote(k, 1).getDouble("implied_volatility"))
+              / 200;
+      java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US);
+      f.setLenient(false);
+      f.setTimeZone(TimeZone.getTimeZone("Asia/Kolkata"));
+      long end = f.parse(chainExpiry).getTime() + 55800000L;
+      double days = Math.max(0, (end - System.currentTimeMillis()) / 86400000.0);
+      double move = x * iv * Math.sqrt(days / 365);
+      new AlertDialog.Builder(this)
+          .setTitle("Estimated one-standard-deviation range")
+          .setMessage(
+              String.format(
+                  Locale.US,
+                  "ATM IV %.2f%%\n"
+                      + "Days %.2f\n"
+                      + "Expected move ±%.0f\n"
+                      + "Range %.0f – %.0f\n"
+                      + "Model estimate, not a guaranteed range.",
+                  iv * 100,
+                  days,
+                  move,
+                  x - move,
+                  x + move))
+          .setPositiveButton("OK", null)
+          .show();
+    } catch (Exception e) {
+      Toast.makeText(this, e.getMessage(), 1).show();
+    }
+  }
+
+  double bs(double x, double k, double vol, double years, double r, int cp) {
+    return Scenario.bs(x, k, vol, years, r, cp);
+  }
+
+  double cdf(double x) {
+    return Scenario.cdf(x);
+  }
+
+  void model() {
+    if (legs.isEmpty()) {
+      Toast.makeText(this, "Add legs first", 0).show();
+      return;
+    }
+    LinearLayout form = new LinearLayout(this);
+    form.setOrientation(1);
+    String[] labels = {
+      "Scenario spot", "Annual IV (%)", "Days to expiry", "Annual risk-free rate (%)"
+    };
+    String[] defaults = {spot.getText().toString(), "15", "2", "6"};
+    EditText[] fields = new EditText[4];
+    for (int i = 0; i < 4; i++) {
+      TextView t = new TextView(this);
+      t.setText(labels[i]);
+      form.addView(t);
+      fields[i] = new EditText(this);
+      fields[i].setInputType(8194);
+      fields[i].setText(defaults[i]);
+      form.addView(fields[i]);
+    }
+    new AlertDialog.Builder(this)
+        .setTitle("Theoretical valuation")
+        .setView(form)
+        .setPositiveButton(
+            "Calculate",
+            (d, w) -> {
+              try {
+                double x = n(fields[0]),
+                    v = n(fields[1]) / 100,
+                    y = n(fields[2]) / 365,
+                    r = n(fields[3]) / 100;
+                if (!(x > 0 && v > 0 && y >= 0 && r >= 0)) throw new Exception();
+                double pnl = 0;
+                for (double[] l : legs)
+                  pnl += l[4] * l[2] * (bs(x, l[0], v, y, r, (int) l[3]) - l[1]);
+                double pop = 0;
+                int count = 4000;
+                for (int i = 0; i < count; i++) {
+                  double z = -8 + 16 * (i + .5) / count;
+                  double terminal = x * Math.exp(-v * v * y / 2 + v * Math.sqrt(y) * z);
+                  if (payoff(terminal) > 0)
+                    pop += Math.exp(-z * z / 2) / Math.sqrt(2 * Math.PI) * 16 / count;
+                }
+                new AlertDialog.Builder(this)
+                    .setTitle("Model results")
+                    .setMessage(
+                        String.format(
+                            Locale.US,
+                            "Theoretical P&L: ₹%.2f\n"
+                                + "Estimated expiry probability of profit: %.1f%%\n"
+                                + "Assumes constant IV, zero dividend yield and lognormal terminal"
+                                + " spot with zero drift for probability. Before costs; not a live"
+                                + " quote.",
+                            pnl,
+                            pop * 100))
+                    .setPositiveButton("OK", null)
+                    .show();
+              } catch (Exception e) {
+                Toast.makeText(this, "Invalid model inputs", 0).show();
+              }
+            })
+        .setNegativeButton("Cancel", null)
+        .show();
+  }
+
+  void capital() {
+    if (legs.isEmpty()) return;
+    double slope = 0, min = payoff(0);
+    for (double[] l : legs) {
+      min = Math.min(min, payoff(l[0]));
+      if (l[3] == 0) slope += l[4] * l[2];
+    }
+    new AlertDialog.Builder(this)
+        .setTitle("Expiry risk capital")
+        .setMessage(
+            slope < 0
+                ? "Unbounded upside loss. Broker margin required."
+                : String.format(
+                    Locale.US,
+                    "Maximum expiry loss: ₹%.2f\n"
+                        + "This is NOT broker margin or available buying power.",
+                    Math.max(0, -min)))
+        .setPositiveButton("OK", null)
+        .show();
+  }
+
+  TextView cell(String value, int color) {
+    TextView t = new TextView(this);
+    t.setText(value);
+    t.setTextColor(color);
+    t.setTextSize(12);
+    t.setPadding(dp(5), dp(10), dp(5), dp(10));
+    t.setGravity(17);
+    return t;
+  }
+
+  TextView workspaceSummary, workspaceScenario, workspaceMonitor;
+  Graph workspaceGraph;
+  int workspaceMove = 0;
+
+  void updateWorkspace() {
+    if (workspaceSummary == null) return;
+    double credit = 0;
+    for (double[] l : legs) credit -= l[4] * l[1] * l[2];
+    workspaceSummary.setText(
+        String.format(Locale.US, "%d legs  •  Net premium ₹%.2f", legs.size(), credit));
+    if (workspaceGraph != null) workspaceGraph.invalidate();
+    if (workspaceScenario != null)
+      try {
+        double x = Math.max(0, n(spot) + workspaceMove);
+        workspaceScenario.setText(
+            String.format(
+                Locale.US, "Expiry scenario %.0f  •  P&L ₹%.2f before costs", x, payoff(x)));
+      } catch (Exception ignored) {
+      }
+    if (workspaceMonitor != null)
+      workspaceMonitor.setText(
+          (getPreferences(0).contains("paperActive") ? "Paper position open" : "No paper position")
+              + "\n"
+              + (getPreferences(0).contains("armedExitPlan")
+                  ? "Snapshot exit rules armed"
+                  : "Automation disarmed")
+              + "\nLive execution disabled");
+  }
+
+  void validateExitPlan() {
+    try {
+      JSONObject p = new JSONObject(getPreferences(0).getString("unvalidatedAiDraft", ""));
+      JSONObject active = new JSONObject(getPreferences(0).getString("paperActive", ""));
+      JSONObject req = new JSONObject(getPreferences(0).getString("lastAiRequest", ""));
+      if (!p.getString("snapshotId").equals(req.getString("snapshotId"))
+          || !active.getString("expiry").equals(req.getString("expiry")))
+        throw new Exception("Snapshot or expiry mismatch");
+      JSONArray a = active.getJSONArray("legs"), b = req.getJSONArray("legs");
+      if (a.length() != b.length()) throw new Exception("Leg mismatch");
+      for (int i = 0; i < a.length(); i++) {
+        JSONArray l = a.getJSONArray(i);
+        JSONObject r = b.getJSONObject(i);
+        if (l.getDouble(0) != r.getDouble("strike")
+            || l.getDouble(1) != r.getDouble("premium")
+            || l.getDouble(2) != r.getDouble("quantity")
+            || !(l.getInt(3) == 0 ? "CE" : "PE").equals(r.getString("type"))
+            || !(l.getDouble(4) > 0 ? "BUY" : "SELL").equals(r.getString("side")))
+          throw new Exception("Leg mismatch");
+      }
+      JSONObject rule = p.getJSONObject("paperExit");
+      ManagementRisk.Limits limits = readLimits(rule);
+      double cap = req.getDouble("maxCumulativeLoss");
+      if (!ManagementRisk.finite(cap)
+          || limits.loss > cap
+          || limits.loss > active.optDouble("lossCap", cap))
+        throw new Exception("Cannot increase the position loss limit");
+      long opened = active.getLong("opened");
+      JSONObject armed = new JSONObject();
+      armed.put("opened", opened).put("maxLoss", limits.loss).put("targetProfit", limits.target);
+      String trail = "No trailing exit.";
+      if (limits.activation > 0) {
+        armed.put("activation", limits.activation).put("drawdown", limits.drawdown);
+        trail = "Trail by ₹" + limits.drawdown + " once peak reaches ₹" + limits.activation + ".";
+      }
+      if (getPreferences(0).contains("armedExitPlan")) {
+        JSONObject prior = new JSONObject(getPreferences(0).getString("armedExitPlan", ""));
+        if (prior.getLong("opened") == opened
+            && !ManagementRisk.permitsReplacement(readLimits(prior), limits))
+          throw new Exception("Cannot widen armed loss limit");
+      }
+      active.put("lossCap", limits.loss);
+      new AlertDialog.Builder(this)
+          .setTitle("Arm paper exit only?")
+          .setMessage(
+              "Loss ₹"
+                  + limits.loss
+                  + " • Target ₹"
+                  + limits.target
+                  + "\n"
+                  + trail
+                  + "\nRecorded peak ₹"
+                  + active.optDouble("peak", 0)
+                  + ". Only checked on matching fetches within 15 seconds. Exchange quote age"
+                  + " unknown. Before costs. Gaps may exceed limits. No live orders.")
+          .setPositiveButton(
+              "Arm",
+              (d, w) -> {
+                if (!activeStillOpen(opened)) return;
+                getPreferences(0)
+                    .edit()
+                    .putString("paperActive", active.toString())
+                    .putString("armedExitPlan", armed.toString())
+                    .apply();
+                fetchSequence++;
+                updateWorkspace();
+                paperView();
+              })
+          .setNegativeButton("Cancel", null)
+          .show();
+    } catch (Exception e) {
+      new AlertDialog.Builder(this)
+          .setTitle("Validation blocked")
+          .setMessage(e.getMessage())
+          .setPositiveButton("OK", null)
+          .show();
+    }
+  }
+
+  boolean activeStillOpen(long opened) {
+    try {
+      return new JSONObject(getPreferences(0).getString("paperActive", "")).getLong("opened")
+          == opened;
+    } catch (JSONException e) {
+      return false;
+    }
+  }
+
+  ManagementRisk.Limits readLimits(JSONObject rule) throws JSONException {
+    double loss = rule.getDouble("maxLoss"), target = rule.getDouble("targetProfit");
+    if (rule.has("activation") || rule.has("drawdown"))
+      return new ManagementRisk.Limits(
+          loss, target, rule.getDouble("activation"), rule.getDouble("drawdown"));
+    return new ManagementRisk.Limits(loss, target);
+  }
+
+  void evaluatePaperExit(long elapsed) {
+    android.content.SharedPreferences prefs = getPreferences(0);
+    if (!prefs.contains("armedExitPlan")) return;
+    try {
+      JSONObject plan = new JSONObject(prefs.getString("armedExitPlan", ""));
+      JSONObject position = new JSONObject(prefs.getString("paperActive", ""));
+      if (plan.getLong("opened") != position.getLong("opened"))
+        throw new Exception("Position mismatch");
+      double pnl = paperPnl(position);
+      double peak = Math.max(position.optDouble("peak", 0), pnl);
+      ManagementRisk.Action action =
+          ManagementRisk.evaluate(readLimits(plan), pnl, peak, elapsed, 15000);
+      if (action == ManagementRisk.Action.PAUSE_STALE)
+        throw new Exception("Delayed or invalid snapshot");
+      if (action == ManagementRisk.Action.HOLD) {
+        position.put("peak", peak);
+        prefs.edit().putString("paperActive", position.toString()).apply();
+      } else {
+        String history =
+            String.format(Locale.US, "%s • ₹%.2f before costs • peak ₹%.2f\n", action, pnl, peak);
+        prefs
+            .edit()
+            .remove("paperActive")
+            .remove("armedExitPlan")
+            .putString("paperHistory", history + prefs.getString("paperHistory", ""))
+            .apply();
+        status.append(" • Paper " + action);
+      }
+      paperView();
+      updateWorkspace();
+    } catch (Exception e) {
+      status.append(" • Paper exit skipped: " + e.getMessage());
+    }
+  }
+
+  void drawLegs() {
+    if (legTable == null) return;
+    legTable.removeAllViews();
+    if (legs.isEmpty()) {
+      legTable.addView(cell("No trades added", ink));
+      return;
+    }
+    for (int i = 0; i < legs.size(); i++) {
+      final int idx = i;
+      double[] l = legs.get(i);
+      LinearLayout row = new LinearLayout(this);
+      row.setBackgroundColor(panel);
+      String[] vals = {
+        l[4] > 0 ? "BUY" : "SELL",
+        String.format(Locale.US, "%.0f %s", l[0], l[3] == 0 ? "CE" : "PE"),
+        String.format(Locale.US, "₹%.2f", l[1]),
+        String.format(Locale.US, "%.0f units", l[2])
+      };
+      for (int j = 0; j < vals.length; j++)
+        row.addView(
+            cell(vals[j], j == 0 ? (l[4] > 0 ? 0xff34d399 : 0xfffb7185) : ink),
+            new LinearLayout.LayoutParams(0, -2, 1));
+      row.setOnLongClickListener(
+          v -> {
+            new AlertDialog.Builder(this)
+                .setTitle("Remove leg " + (idx + 1) + "?")
+                .setPositiveButton(
+                    "Remove",
+                    (d, w) -> {
+                      legs.remove(idx);
+                      editing = -1;
+                      refresh();
+                    })
+                .setNegativeButton("Cancel", null)
+                .show();
+            return true;
+          });
+      row.setOnClickListener(
+          v -> {
+            editing = idx;
+            strike.setText("" + l[0]);
+            premium.setText("" + l[1]);
+            qty.setText("" + l[2]);
+            type.setSelection((int) l[3]);
+            side.setSelection(l[4] > 0 ? 0 : 1);
+            Toast.makeText(this, "Edit fields then Add leg to replace", 1).show();
+          });
+      legTable.addView(row);
+    }
+  }
+
+  void drawChain() {
+    chainTable.removeAllViews();
+    if (chain == null || !chainExpiry.equals(expiry.getText().toString())) {
+      chainTable.addView(cell("Load matching expiry from Home", ink));
+      return;
+    }
+    try {
+      ArrayList<Double> keys = new ArrayList<>();
+      Iterator<String> it = chain.keys();
+      while (it.hasNext()) keys.add(Double.parseDouble(it.next()));
+      Collections.sort(keys);
+      chainTable.addView(cell("CALL LTP / OI / IV     STRIKE     PUT LTP / OI / IV", accent));
+      for (double k : keys) {
+        if (Math.abs(k - n(spot)) > 1000) continue;
+        LinearLayout row = new LinearLayout(this);
+        for (int j = 0; j < 3; j++) {
+          if (j == 1) {
+            row.addView(
+                cell(String.format(Locale.US, "%.0f", k), ink),
+                new LinearLayout.LayoutParams(0, -2, 1));
+            continue;
+          }
+          final int cp = j == 0 ? 0 : 1;
+          JSONObject q;
+          try {
+            q = quote(k, cp);
+          } catch (Exception e) {
+            row.addView(cell("—", ink), new LinearLayout.LayoutParams(0, -2, 2));
+            continue;
+          }
+          TextView t =
+              cell(
+                  String.format(
+                      Locale.US,
+                      "₹%.2f\nOI %d\nIV %.1f%%",
+                      q.optDouble("last_price"),
+                      q.optLong("oi"),
+                      q.optDouble("implied_volatility")),
+                  cp == 0 ? 0xffc03939 : 0xff00875a);
+          row.addView(t, new LinearLayout.LayoutParams(0, -2, 2));
+          t.setOnClickListener(
+              v -> {
+                editing = -1;
+                type.setSelection(cp);
+                strike.setText("" + k);
+                premium.setText(q.optString("last_price"));
+                show(1);
+              });
+        }
+        chainTable.addView(row);
+      }
+    } catch (Exception e) {
+      chainTable.addView(cell(e.getMessage(), ink));
+    }
+  }
+
+  void marketStats() {
+    try {
+      if (chain == null || !chainExpiry.equals(expiry.getText().toString()))
+        throw new Exception("Load matching chain first");
+      ArrayList<Double> k = new ArrayList<>();
+      Iterator<String> it = chain.keys();
+      while (it.hasNext()) k.add(Double.parseDouble(it.next()));
+      double ce = 0, pe = 0, best = Double.POSITIVE_INFINITY, pain = 0;
+      for (double x : k) {
+        ce += quote(x, 0).getDouble("oi");
+        pe += quote(x, 1).getDouble("oi");
+      }
+      for (double x : k) {
+        double cost = 0;
+        for (double y : k)
+          cost +=
+              Math.max(0, x - y) * quote(y, 0).getDouble("oi")
+                  + Math.max(0, y - x) * quote(y, 1).getDouble("oi");
+        if (cost < best) {
+          best = cost;
+          pain = x;
+        }
+      }
+      new AlertDialog.Builder(this)
+          .setTitle("Snapshot market analytics")
+          .setMessage(
+              String.format(
+                  Locale.US,
+                  "PCR (OI): %.2f\n"
+                      + "Max pain: %.0f\n"
+                      + "Call OI: %.0f\n"
+                      + "Put OI: %.0f\n"
+                      + "Not a price forecast.",
+                  pe / ce,
+                  pain,
+                  ce,
+                  pe))
+          .setPositiveButton("OK", null)
+          .show();
+    } catch (Exception e) {
+      Toast.makeText(this, e.getMessage(), 1).show();
+    }
+  }
+
+  void saveDraft() {
+    if (legs.isEmpty()) return;
+    EditText name = new EditText(this);
+    new AlertDialog.Builder(this)
+        .setTitle("Draft name")
+        .setView(name)
+        .setPositiveButton(
+            "Save",
+            (d, w) -> {
+              try {
+                String key = name.getText().toString().trim();
+                if (key.isEmpty()) return;
+                JSONObject obj = new JSONObject();
+                JSONArray a = new JSONArray();
+                for (double[] l : legs) {
+                  JSONArray r = new JSONArray();
+                  for (double x : l) r.put(x);
+                  a.put(r);
+                }
+                obj.put("legs", a);
+                obj.put("expiry", expiry.getText().toString());
+                obj.put("spot", spot.getText().toString());
+                getSharedPreferences("drafts", 0).edit().putString(key, obj.toString()).apply();
+                drawDrafts();
+              } catch (Exception e) {
+                Toast.makeText(this, "Save failed", 0).show();
+              }
+            })
+        .setNegativeButton("Cancel", null)
+        .show();
+  }
+
+  void drawDrafts() {
+    draftTable.removeAllViews();
+    android.content.SharedPreferences prefs = getSharedPreferences("drafts", 0);
+    for (String key : new TreeSet<String>(prefs.getAll().keySet())) {
+      Button b = new Button(this);
+      b.setText(key);
+      b.setAllCaps(false);
+      draftTable.addView(b);
+      b.setOnClickListener(
+          v ->
+              new AlertDialog.Builder(this)
+                  .setTitle(key)
+                  .setItems(
+                      new String[] {"Load (replace current)", "Delete"},
+                      (d, i) -> {
+                        if (i == 1) {
+                          prefs.edit().remove(key).apply();
+                          drawDrafts();
+                          return;
+                        }
+                        try {
+                          JSONObject o = new JSONObject(prefs.getString(key, ""));
+                          JSONArray a = o.getJSONArray("legs");
+                          ArrayList<double[]> next = new ArrayList<>();
+                          for (int j = 0; j < a.length(); j++) {
+                            double[] l = new double[5];
+                            for (int z = 0; z < 5; z++) l[z] = a.getJSONArray(j).getDouble(z);
+                            next.add(l);
+                          }
+                          legs = next;
+                          editing = -1;
+                          expiry.setText(o.getString("expiry"));
+                          spot.setText(o.getString("spot"));
+                          refresh();
+                          show(1);
+                        } catch (Exception e) {
+                          Toast.makeText(this, "Load failed", 0).show();
+                        }
+                      })
+                  .show());
+    }
+  }
+
+  double theoretical(double x) {
+    double p = 0;
+    for (double[] l : legs)
+      p += l[4] * l[2] * (bs(x, l[0], chartIv, chartDays / 365, .06, (int) l[3]) - l[1]);
+    return p;
+  }
+
+  void chartSettings() {
+    LinearLayout f = new LinearLayout(this);
+    f.setOrientation(1);
+    EditText[] e = new EditText[3];
+    String[] names = {"IV percent", "Days remaining", "Chart range ± percent"};
+    double[] defaults = {chartIv * 100, chartDays, chartWidth * 100};
+    for (int i = 0; i < 3; i++) {
+      f.addView(cell(names[i], ink));
+      e[i] = new EditText(this);
+      e[i].setInputType(8194);
+      e[i].setText("" + defaults[i]);
+      f.addView(e[i]);
+    }
+    new AlertDialog.Builder(this)
+        .setTitle("Model chart assumptions")
+        .setView(f)
+        .setPositiveButton(
+            "Apply",
+            (d, w) -> {
+              try {
+                double v = n(e[0]), t = n(e[1]), z = n(e[2]);
+                if (!(v > 0 && v <= 300 && t >= 0 && t <= 365 && z >= 1 && z <= 50))
+                  throw new Exception();
+                chartIv = v / 100;
+                chartDays = t;
+                chartWidth = z / 100;
+                graph.invalidate();
+              } catch (Exception ex) {
+                Toast.makeText(this, "Invalid inputs", 0).show();
+              }
+            })
+        .show();
+  }
+
+  Spinner algoSignal;
+  EditText algoEntry, algoSL, algoTP, algoBE;
+  TextView algoResult, positionResult;
+
+  void evaluateAlgo() {
+    try {
+      double entry = n(algoEntry), sl = n(algoSL), tp = n(algoTP), be = n(algoBE), x = n(spot);
+      if (!(entry > 0 && sl > 0 && tp > 0 && be > 0 && x > 0))
+        throw new Exception("Invalid inputs");
+      int dir = algoSignal.getSelectedItemPosition() == 0 ? 1 : -1;
+      double move = (x - entry) * dir;
+      String action =
+          move <= -sl
+              ? "STOP breached"
+              : move >= tp ? "TARGET reached" : move >= be ? "Breakeven eligible" : "Monitor";
+      algoResult.setText(
+          String.format(
+              Locale.US,
+              "Manual signal • %s\n"
+                  + "Move %.1f points\n"
+                  + "Initial stop %.1f\n"
+                  + "Target %.1f\n"
+                  + "%s\n"
+                  + "Snapshot only; no automatic order or Pine signal.",
+              dir == 1 ? "LONG" : "SHORT",
+              move,
+              entry - dir * sl,
+              entry + dir * tp,
+              action));
+    } catch (Exception e) {
+      algoResult.setText("Invalid strategy inputs");
+    }
+  }
+
+  void paperOpen() {
+    try {
+      if (legs.isEmpty()) throw new Exception("Add option legs first");
+      if (getPreferences(0).contains("paperActive"))
+        throw new Exception("Close existing paper position first");
+      JSONObject o = new JSONObject();
+      JSONArray a = new JSONArray();
+      for (double[] l : legs) {
+        JSONArray r = new JSONArray();
+        for (double x : l) r.put(x);
+        a.put(r);
+      }
+      o.put("legs", a);
+      o.put("expiry", expiry.getText().toString());
+      o.put("entry", n(algoEntry));
+      o.put("direction", algoSignal.getSelectedItemPosition() == 0 ? 1 : -1);
+      o.put("sl", n(algoSL));
+      o.put("tp", n(algoTP));
+      o.put("be", n(algoBE));
+      o.put("opened", System.currentTimeMillis());
+      getPreferences(0).edit().putString("paperActive", o.toString()).apply();
+      paperView();
+      show(7);
+    } catch (Exception e) {
+      Toast.makeText(this, e.getMessage(), 1).show();
+    }
+  }
+
+  double paperPnl(JSONObject o) throws Exception {
+    if (!o.getString("expiry").equals(chainExpiry))
+      throw new Exception("Load matching expiry snapshot");
+    JSONArray a = o.getJSONArray("legs");
+    double p = 0;
+    for (int i = 0; i < a.length(); i++) {
+      JSONArray l = a.getJSONArray(i);
+      double price = quote(l.getDouble(0), l.getInt(3)).getDouble("last_price");
+      if (!ManagementRisk.finite(price) || price <= 0)
+        throw new Exception("Missing valid last trade");
+      p += (price - l.getDouble(1)) * l.getDouble(2) * l.getDouble(4);
+    }
+    return p;
+  }
+
+  void paperView() {
+    try {
+      String raw = getPreferences(0).getString("paperActive", "");
+      String history = getPreferences(0).getString("paperHistory", "");
+      if (raw.isEmpty()) {
+        positionResult.setText("No open paper position\n" + history);
+        return;
+      }
+      JSONObject o = new JSONObject(raw);
+      String mark;
+      try {
+        mark = String.format(Locale.US, "Snapshot P&L ₹%.2f", paperPnl(o));
+      } catch (Exception e) {
+        mark = "P&L unavailable: " + e.getMessage();
+      }
+      positionResult.setText(
+          "OPEN PAPER POSITION\nExpiry "
+              + o.getString("expiry")
+              + "\nUnderlying entry "
+              + o.getDouble("entry")
+              + "\n"
+              + mark
+              + "\nPeak on armed snapshots ₹"
+              + o.optDouble("peak", 0)
+              + "\nBefore costs; not a broker position.\n"
+              + history);
+    } catch (Exception e) {
+      positionResult.setText("Journal read failed");
+    }
+  }
+
+  void paperClose() {
+    try {
+      JSONObject o = new JSONObject(getPreferences(0).getString("paperActive", ""));
+      double p = paperPnl(o);
+      new AlertDialog.Builder(this)
+          .setTitle("Close simulated position?")
+          .setMessage(String.format(Locale.US, "Snapshot P&L ₹%.2f before costs", p))
+          .setPositiveButton(
+              "Close paper trade",
+              (d, w) -> {
+                String h = getPreferences(0).getString("paperHistory", "");
+                getPreferences(0)
+                    .edit()
+                    .remove("paperActive")
+                    .remove("armedExitPlan")
+                    .putString(
+                        "paperHistory",
+                        String.format(Locale.US, "Closed %s • ₹%.2f\n", o.optString("expiry"), p)
+                            + h)
+                    .apply();
+                paperView();
+                updateWorkspace();
+              })
+          .setNegativeButton("Cancel", null)
+          .show();
+    } catch (Exception e) {
+      Toast.makeText(this, "No mark available: " + e.getMessage(), 1).show();
+    }
+  }
+
+  void brokerRead(String endpoint) {
+    String t = token.getText().toString(), id = client.getText().toString();
+    new Thread(
+            () -> {
+              HttpURLConnection h = null;
+              try {
+                h =
+                    (HttpURLConnection)
+                        new URL("https://api.dhan.co/v2/" + endpoint).openConnection();
+                h.setConnectTimeout(15000);
+                h.setReadTimeout(15000);
+                h.setRequestProperty("access-token", t);
+                h.setRequestProperty("client-id", id);
+                int code = h.getResponseCode();
+                if (code != 200) throw new Exception("HTTP " + code);
+                String raw;
+                try (Scanner sc = new Scanner(h.getInputStream(), "UTF-8")) {
+                  raw = sc.useDelimiter("\\A").next();
+                }
+                Object parsed = new JSONTokener(raw).nextValue();
+                String formatted =
+                    parsed instanceof JSONArray
+                        ? ((JSONArray) parsed).toString(2)
+                        : parsed instanceof JSONObject
+                            ? ((JSONObject) parsed).toString(2)
+                            : "Unexpected response";
+                runOnUiThread(
+                    () -> positionResult.setText(endpoint + " • read-only snapshot\n" + formatted));
+              } catch (Exception e) {
+                runOnUiThread(
+                    () -> positionResult.setText("Broker request failed: " + e.getMessage()));
+              } finally {
+                if (h != null) h.disconnect();
+              }
+            })
+        .start();
+  }
+
+  String aiPrompt(String objective, JSONObject request) {
+    return "OPTIONEDGE PRO — ADVANCED STRATEGY ANALYSIS AND MANAGEMENT REQUEST\nObjective: "
+        + objective
+        + "\n"
+        + "Analyse supplied market structure, weekly range, OI changes, IV, Greeks, liquidity,"
+        + " strategy suitability and alternatives. Identify missing data. Assess entry day/time,"
+        + " confirmation, cancellation, overnight holding and expiry. Calculate spot shocks ±0.25,"
+        + " 0.5, 0.75, 1, 1.5, 2, 3 percent; IV shocks ±2, 5, 10 percentage points; time"
+        + " progression through expiry where model inputs permit. Label calculations versus"
+        + " estimates. Compare hold, close, reduce, hedge, shift strikes, restructure and roll for"
+        + " each material branch. Cover P01-P16 slow/strong up/down, narrow/wide range,"
+        + " breakout/breakdown, false breakouts, reversals, gaps, whipsaw and extreme moves;"
+        + " R01-R12 early/moderate/severe loss, risk limit, recovery, breakeven,"
+        + " early/moderate/high profit, drawdown, target, no feasible recovery; V01-V08 IV"
+        + " expansion/contraction/crush, VIX, skew and events; T01-T06 morning, afternoon,"
+        + " overnight, pre-expiry, expiry and roll; E01-E06 margin, stale data, liquidity,"
+        + " execution failure, risk limit and conflicts. Each branch: measurable trigger,"
+        + " confirmation, timing, exact verified contracts and quantities, alternatives, costs,"
+        + " cumulative P&L, remaining risk, revised payoff, next trigger and exit. Never reset"
+        + " cumulative loss on rolls. No invented quotes, margin, probabilities or simulation"
+        + " results. Return ONE JSON object with protocol OptionEdge/1.0, snapshotId echoed"
+        + " exactly, suitability, missingData, entryConditions, scenarios (array of objects),"
+        + " adjustments (array), exitRules, riskLimits, and optional paperExit"
+        + " {maxLoss,targetProfit} positive INR numbers before costs. For trailing protection"
+        + " optionally include both activation and drawdown inside paperExit, with 0 < drawdown <"
+        + " activation <= targetProfit. Unverified actions require manual approval. Only paper full"
+        + " exit rules are currently supported by the app; all other rules advisory.\n"
+        + "SNAPSHOT:\n"
+        + request.toString();
+  }
+
+  void pasteManagement() {
+    EditText e = new EditText(this);
+    e.setMinLines(6);
+    e.setGravity(Gravity.TOP);
+    new AlertDialog.Builder(this)
+        .setTitle("Input AI analysis")
+        .setView(e)
+        .setPositiveButton(
+            "Import",
+            (d, w) -> {
+              try {
+                JSONObject p = new JSONObject(e.getText().toString());
+                getPreferences(0).edit().putString("unvalidatedAiDraft", p.toString()).apply();
+                if (p.has("management")) deployApprovedPaper();
+                else reviewManagement();
+              } catch (Exception ex) {
+                Toast.makeText(this, "Valid JSON required", 1).show();
+              }
+            })
+        .setNegativeButton("Cancel", null)
+        .show();
+  }
+
+  void reviewManagement() {
+    try {
+      JSONObject p = new JSONObject(getPreferences(0).getString("unvalidatedAiDraft", ""));
+      StringBuilder report = new StringBuilder();
+      for (String key :
+          new String[] {
+            "suitability",
+            "missingData",
+            "entryConditions",
+            "scenarios",
+            "adjustments",
+            "exitRules",
+            "riskLimits",
+            "paperExit"
+          }) {
+        report.append(key.toUpperCase(Locale.US)).append("\n");
+        Object value = p.opt(key);
+        report
+            .append(
+                value == null
+                    ? "Not supplied"
+                    : value instanceof JSONObject
+                        ? ((JSONObject) value).toString(2)
+                        : value instanceof JSONArray
+                            ? ((JSONArray) value).toString(2)
+                            : value.toString())
+            .append("\n\n");
+      }
+      TextView t = new TextView(this);
+      t.setText(report.toString());
+      t.setTextIsSelectable(true);
+      t.setPadding(dp(16), dp(12), dp(16), dp(12));
+      ScrollView scroll = new ScrollView(this);
+      scroll.addView(t);
+      new AlertDialog.Builder(this)
+          .setTitle("Complete plan • unvalidated")
+          .setView(scroll)
+          .setPositiveButton("Close", null)
+          .show();
+    } catch (Exception e) {
+      Toast.makeText(this, "Import AI JSON first", 1).show();
+    }
+  }
+
+  // MANAGEMENT
+  EditText cap, fee;
+  LinearLayout cards;
+  TextView monitoring;
+  Ledger ledger;
+
+  void warn(Exception ex) {
+    Toast.makeText(this, ex.getMessage() == null ? "Invalid input" : ex.getMessage(), 1).show();
+  }
+
+  JSONObject editor() throws Exception {
+    JSONArray a = new JSONArray();
+    for (double[] l : legs)
+      a.put(
+          new JSONObject()
+              .put("strike", l[0])
+              .put("premium", l[1])
+              .put("quantity", l[2])
+              .put("type", l[3] == 0 ? "CE" : "PE")
+              .put("side", l[4] > 0 ? "BUY" : "SELL"));
+    Book.validate(a, true);
+    return new JSONObject()
+        .put("legs", a)
+        .put("spot", n(spot))
+        .put("expiry", expiry.getText().toString());
+  }
+
+  void lab(JSONObject basket) {
+    LinearLayout old = root;
+    root = new LinearLayout(this);
+    root.setOrientation(1);
+    root.setBackgroundColor(bg);
+    root.setPadding(32, 20, 32, 20);
+    EditText iv = field("ATM IV (%)", "18"),
+        days = field("Remaining days", "7"),
+        skew = field("Volatility skew per unit moneyness", "-0.2");
+    LinearLayout form = root;
+    root = old;
+    new AlertDialog.Builder(this)
+        .setTitle("Stress test • NIFTY")
+        .setView(form)
+        .setPositiveButton(
+            "Calculate",
+            (d, w) -> {
+              try {
+                String result =
+                    Scenario.compare(
+                        basket == null ? editor() : basket, n(iv) / 100, n(days), n(skew));
+                new AlertDialog.Builder(this)
+                    .setTitle("Scenario comparison")
+                    .setMessage(
+                        result
+                            + "\nBlack–Scholes • 6.5% rate. Roll assumes latest snapshot prices.")
+                    .setPositiveButton("Done", null)
+                    .show();
+              } catch (Exception e) {
+                warn(e);
+              }
+            })
+        .setNegativeButton("Cancel", null)
+        .show();
+  }
+
+  void requestPlan(JSONObject basket) {
+    try {
+      JSONObject req;
+      if (basket == null) {
+        req =
+            editor()
+                .put("version", 0)
+                .put("id", UUID.randomUUID().toString())
+                .put("maxCumulativeLoss", n(cap))
+                .put("fee", n(fee));
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US);
+        f.setLenient(false);
+        f.setTimeZone(TimeZone.getTimeZone("Asia/Kolkata"));
+        String date = req.getString("expiry");
+        Book.check(
+            f.format(f.parse(date)).equals(date)
+                && f.parse(date).getTime() + 55800000L > System.currentTimeMillis(),
+            "Enter a future expiry on Home");
+        Book.positive(req, "maxCumulativeLoss");
+        Book.positive(req, "spot");
+        Book.check(n(fee) >= 0, "Check costs");
+      } else {
+        req = ledger.read(basket.getString("id"));
+        req.remove("versions");
+        req.remove("quotes");
+      }
+      req.put("snapshotId", UUID.randomUUID().toString())
+          .put("asOf", System.currentTimeMillis())
+          .put("symbol", "NIFTY");
+      getPreferences(0)
+          .edit()
+          .putString("request-" + req.getString("snapshotId"), req.toString())
+          .apply();
+      String prompt =
+          "Analyse the NIFTY basket, cumulative results and risks. Return JSON only with snapshotId"
+              + " copied exactly, rationale and management. management must contain positive"
+              + " maxLoss and targetProfit (INR net), optional activation and drawdown (0 <"
+              + " drawdown < activation <= targetProfit), and rules array. Do not widen current"
+              + " loss. Each ordered one-use rule is {when,level,maxDebit,legs}. when is spotAbove,"
+              + " spotBelow, netAbove or netBelow, inclusive. maxDebit is signed INR new premium"
+              + " value minus old at market, excluding fees. legs is the entire replacement using"
+              + " strike, type CE/PE, side BUY/SELL, quantity in units, no premium. Never increase"
+              + " gross units. Use empty rules for exits only. Include no extra management"
+              + " fields.\n"
+              + req;
+      android.content.Intent send =
+          new android.content.Intent(android.content.Intent.ACTION_SEND)
+              .setType("text/plain")
+              .putExtra(android.content.Intent.EXTRA_TEXT, prompt);
+      startActivity(android.content.Intent.createChooser(send, "Share paper basket for analysis"));
+    } catch (Exception e) {
+      warn(e);
+    }
+  }
+
+  void deployApprovedPaper() {
+    try {
+      JSONObject p = new JSONObject(getPreferences(0).getString("unvalidatedAiDraft", ""));
+      String key = "request-" + p.getString("snapshotId");
+      String raw = getPreferences(0).getString(key, "");
+      Book.check(!raw.isEmpty(), "Export a V9 request and import its matching response");
+      JSONObject req = new JSONObject(raw);
+      JSONObject preview = ledger.approve(req, p, false);
+      String message =
+          "NIFTY "
+              + preview.getString("expiry")
+              + " • v"
+              + preview.getInt("version")
+              + "\nEntered premiums are simulated fills. Cost ₹"
+              + preview.getDouble("fee")
+              + " per leg per fill. Uses last prices, which may be stale. Gaps may exceed limits."
+              + " No live orders.\n"
+              + p.optString("rationale")
+              + "\n"
+              + preview.getJSONArray("legs").toString(2)
+              + "\n"
+              + p.getJSONObject("management").toString(2);
+      new AlertDialog.Builder(this)
+          .setTitle("Approve paper automation?")
+          .setMessage(message)
+          .setNegativeButton("Cancel", null)
+          .setPositiveButton(
+              "Approve",
+              (d, w) -> {
+                try {
+                  ledger.approve(req, p, true);
+                  getPreferences(0).edit().remove(key).apply();
+                  show(7);
+                } catch (Exception e) {
+                  warn(e);
+                }
+              })
+          .show();
+    } catch (Exception e) {
+      warn(e);
+    }
+  }
+
+  void manager() {
+    ledger = Ledger.get(this);
+    monitoring = cell("Stopped", accent);
+    root.addView(monitoring);
+    button(
+        "Start Dhan monitoring",
+        () -> {
+          try {
+            Book.check(client.length() > 0 && token.length() > 0, "Enter Dhan credentials on Home");
+            if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != 0)
+              requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 9);
+            android.content.Intent i =
+                new android.content.Intent(this, Monitor.class)
+                    .putExtra("client", client.getText().toString())
+                    .putExtra("token", token.getText().toString());
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
+            else startService(i);
+          } catch (Exception e) {
+            warn(e);
+          }
+        });
+    button(
+        "Emergency stop • pause all baskets",
+        () -> {
+          try {
+            stopService(new android.content.Intent(this, Monitor.class));
+            for (JSONObject s : ledger.list())
+              if ("OPEN".equals(s.getString("status"))) ledger.pause(s.getString("id"), true);
+            render();
+          } catch (Exception e) {
+            warn(e);
+          }
+        });
+    button("Import V9 plan", () -> pasteManagement());
+    button("Review uploaded JSON", () -> deployApprovedPaper());
+    cards = new LinearLayout(this);
+    cards.setOrientation(1);
+    root.addView(cards);
+  }
+
+  String rendered = "";
+
+  void render() {
+    try {
+      monitoring.setText("Monitor • " + Monitor.message);
+      List<JSONObject> all = ledger.list();
+      String state = all.toString();
+      if (state.equals(rendered)) return;
+      cards.removeAllViews();
+      LinearLayout old = root;
+      root = cards;
+      try {
+        if (all.isEmpty())
+          label("No V9 baskets. Export a request from Builder, then import the AI response.");
+        for (JSONObject s : all) {
+          String id = s.getString("id");
+          boolean paused = s.optBoolean("paused");
+          JSONObject p = s.getJSONObject("plan");
+          heading(
+              s.getString("expiry") + "  /  " + id.substring(0, 6) + "  •  v" + s.getInt("version"),
+              s.getString("status")
+                  + (paused ? "  •  Paused" : "")
+                  + "  •  "
+                  + s.optString("notice"));
+          root.addView(
+              cell(
+                  s.has("net")
+                      ? String.format(
+                          Locale.US,
+                          "Net ₹%+.2f   Peak ₹%.2f",
+                          s.getDouble("net"),
+                          s.getDouble("peak"))
+                      : "Awaiting first snapshot",
+                  s.optDouble("net", 0) < 0 ? 0xfffb7185 : 0xff34d399));
+          label(
+              "Realized ₹"
+                  + s.getDouble("realized")
+                  + "   Costs ₹"
+                  + s.getDouble("costs")
+                  + "\nLoss ₹"
+                  + p.getDouble("maxLoss")
+                  + "   Target ₹"
+                  + p.getDouble("targetProfit")
+                  + "\nSteps "
+                  + s.getInt("step")
+                  + " / "
+                  + p.getJSONArray("rules").length()
+                  + (s.getLong("last") == 0 ? "" : "   •   " + new Date(s.getLong("last"))));
+          for (int j = 0; j < s.getJSONArray("legs").length(); j++) {
+            JSONObject l = s.getJSONArray("legs").getJSONObject(j);
+            label(Book.units(l) + " × " + Book.key(l) + "   @ ₹" + l.getDouble("premium"));
+          }
+          if ("OPEN".equals(s.getString("status"))) {
+            button(
+                paused ? "Resume basket" : "Pause basket",
+                () -> {
+                  try {
+                    ledger.pause(id, !paused);
+                    render();
+                  } catch (Exception e) {
+                    warn(e);
+                  }
+                });
+            button("Reanalyse • share current position", () -> requestPlan(s));
+            button("Stress test / compare next roll", () -> lab(s));
+            button(
+                "Close basket at fresh snapshot",
+                () ->
+                    new AlertDialog.Builder(this)
+                        .setTitle("Close simulated basket?")
+                        .setPositiveButton("Close", (d, w) -> closeBasket(s))
+                        .setNegativeButton("Cancel", null)
+                        .show());
+          }
+          button(
+              "Plan versions & fills",
+              () -> {
+                try {
+                  new AlertDialog.Builder(this)
+                      .setTitle("Audit • " + id.substring(0, 6))
+                      .setMessage(
+                          s.getJSONArray("events").toString(2)
+                              + "\n"
+                              + s.getJSONArray("versions").toString(2))
+                      .setPositiveButton("Done", null)
+                      .show();
+                } catch (Exception e) {
+                  warn(e);
+                }
+              });
+        }
+        rendered = state;
+      } finally {
+        root = old;
+      }
+    } catch (Exception e) {
+      warn(e);
+    }
+  }
+
+  void closeBasket(JSONObject s) {
+    String c = client.getText().toString(), t = token.getText().toString();
+    new Thread(
+            () -> {
+              try {
+                ledger.tick(s, Feed.load(c, t, s.getString("expiry")), true);
+                runOnUiThread(this::render);
+              } catch (Exception e) {
+                runOnUiThread(() -> warn(e));
+              }
+            })
+        .start();
+  }
+
+  final Runnable redraw =
+      new Runnable() {
+        public void run() {
+          if (active == 7) render();
+          shell.postDelayed(this, 2000);
+        }
+      };
+
+  protected void onResume() {
+    super.onResume();
+    shell.post(redraw);
+  }
+
+  protected void onPause() {
+    shell.removeCallbacks(redraw);
+    super.onPause();
+  }
+
+  void pickAiFile() {
+    android.content.Intent i =
+        new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT);
+    i.addCategory(android.content.Intent.CATEGORY_OPENABLE);
+    i.setType("*/*");
+    i.putExtra(
+        android.content.Intent.EXTRA_MIME_TYPES,
+        new String[] {
+          "application/json",
+          "text/plain",
+          "text/markdown",
+          "application/pdf",
+          "application/octet-stream"
+        });
+    startActivityForResult(i, 7301);
+  }
+
+  @Override
+  protected void onActivityResult(int request, int result, android.content.Intent data) {
+    super.onActivityResult(request, result, data);
+    if (request != 7301 || result != RESULT_OK || data == null || data.getData() == null) return;
+    importAiFile(data.getData());
+  }
+
+  void importAiFile(android.net.Uri uri) {
+    try {
+      java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+      try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+        if (in == null) throw new Exception("Cannot open file");
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) != -1) {
+          if (out.size() + n > 5000000) throw new Exception("File exceeds 5 MB");
+          out.write(buf, 0, n);
+        }
+      }
+      byte[] bytes = out.toByteArray();
+      boolean pdf =
+          bytes.length >= 5
+              && new String(bytes, 0, 5, java.nio.charset.StandardCharsets.US_ASCII)
+                  .equals("%PDF-");
+      String name = "analysis-" + System.currentTimeMillis() + (pdf ? ".pdf" : ".txt");
+      try (java.io.FileOutputStream file = openFileOutput(name, MODE_PRIVATE)) {
+        file.write(bytes);
+      }
+      getPreferences(0).edit().putString("latestAiReport", name).apply();
+      if (!pdf) {
+        String raw = new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
+        try {
+          JSONObject plan = new JSONObject(raw);
+          getPreferences(0).edit().putString("unvalidatedAiDraft", plan.toString()).apply();
+        } catch (Exception ignored) {
+        }
+      }
+      Toast.makeText(this, "Analysis saved locally; execution disabled", 1).show();
+      viewAiReport();
+    } catch (Exception e) {
+      Toast.makeText(this, "Import failed: " + e.getMessage(), 1).show();
+    }
+  }
+
+  void viewAiReport() {
+    try {
+      String name = getPreferences(0).getString("latestAiReport", "");
+      if (name.isEmpty()) throw new Exception("No report uploaded");
+      java.io.File file = new java.io.File(getFilesDir(), name);
+      if (name.endsWith(".pdf")) {
+        android.os.ParcelFileDescriptor fd =
+            android.os.ParcelFileDescriptor.open(
+                file, android.os.ParcelFileDescriptor.MODE_READ_ONLY);
+        android.graphics.pdf.PdfRenderer renderer = new android.graphics.pdf.PdfRenderer(fd);
+        LinearLayout pages = new LinearLayout(this);
+        pages.setOrientation(1);
+        int count = Math.min(renderer.getPageCount(), 20);
+        for (int i = 0; i < count; i++) {
+          try (android.graphics.pdf.PdfRenderer.Page page = renderer.openPage(i)) {
+            int w = 720, h = Math.min(1800, Math.max(1, w * page.getHeight() / page.getWidth()));
+            Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            bmp.eraseColor(Color.WHITE);
+            page.render(
+                bmp, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+            ImageView image = new ImageView(this);
+            image.setImageBitmap(bmp);
+            image.setAdjustViewBounds(true);
+            pages.addView(image);
+          }
+        }
+        renderer.close();
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(pages);
+        new AlertDialog.Builder(this)
+            .setTitle("PDF report • first " + count + " pages")
+            .setView(scroll)
+            .setPositiveButton("Close", null)
+            .show();
+      } else {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        try (java.io.FileInputStream in = new java.io.FileInputStream(file)) {
+          byte[] b = new byte[8192];
+          int n;
+          while ((n = in.read(b)) != -1) out.write(b, 0, n);
+        }
+        String raw = new String(out.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+        new AlertDialog.Builder(this)
+            .setTitle("Imported report • unvalidated")
+            .setMessage(raw.substring(0, Math.min(raw.length(), 50000)))
+            .setPositiveButton("Close", null)
+            .show();
+      }
+    } catch (Exception e) {
+      Toast.makeText(this, e.getMessage(), 1).show();
+    }
+  }
+
+  void aiExchange() {
+    aiExchange("ADJUSTMENT");
+  }
+
+  void aiExchange(String objective) {
+    try {
+      JSONObject request = new JSONObject();
+      request.put("protocol", "OptionEdge/1.0");
+      request.put("objective", objective);
+      request.put("snapshotId", java.util.UUID.randomUUID().toString());
+      request.put("asOf", System.currentTimeMillis());
+      request.put("symbol", "NIFTY");
+      request.put("expiry", expiry.getText().toString());
+      request.put("spot", n(spot));
+      JSONArray a = new JSONArray();
+      for (double[] l : legs) {
+        JSONObject j = new JSONObject();
+        j.put("strike", l[0]);
+        j.put("premium", l[1]);
+        j.put("quantity", l[2]);
+        j.put("type", l[3] == 0 ? "CE" : "PE");
+        j.put("side", l[4] > 0 ? "BUY" : "SELL");
+        a.put(j);
+      }
+      request.put("legs", a);
+      request.put(
+          "chain", chainExpiry.equals(expiry.getText().toString()) ? chain : JSONObject.NULL);
+      request.put("dataStatus", "Manual or last retrieved snapshot; not streaming");
+      LinearLayout form = new LinearLayout(this);
+      form.setOrientation(1);
+      EditText risk = new EditText(this);
+      risk.setHint("Maximum cumulative loss INR");
+      risk.setInputType(8194);
+      form.addView(risk);
+      TextView info = new TextView(this);
+      info.setText(
+          "Copy the strategy snapshot to your external AI app, then paste its JSON response below."
+              + " No automatic execution.");
+      form.addView(info);
+      EditText response = new EditText(this);
+      response.setHint("Paste external AI JSON plan");
+      response.setMinLines(4);
+      form.addView(response);
+      Button share = new Button(this);
+      share.setText("Share request with AI app");
+      form.addView(share);
+      share.setOnClickListener(
+          v -> {
+            try {
+              double limit = n(risk);
+              if (!Double.isFinite(limit) || limit <= 0 || legs.isEmpty()) throw new Exception();
+              request.put("maxCumulativeLoss", limit);
+              getPreferences(0).edit().putString("lastAiRequest", request.toString()).apply();
+              android.content.Intent send =
+                  new android.content.Intent(android.content.Intent.ACTION_SEND);
+              send.setType("text/plain");
+              send.putExtra(android.content.Intent.EXTRA_TEXT, aiPrompt(objective, request));
+              startActivity(android.content.Intent.createChooser(send, "Share strategy with AI"));
+            } catch (Exception ex) {
+              Toast.makeText(this, "Add legs and valid risk limit", 0).show();
+            }
+          });
+      Button upload = new Button(this);
+      upload.setText("Upload analysis file");
+      form.addView(upload);
+      upload.setOnClickListener(v -> pickAiFile());
+      AlertDialog d =
+          new AlertDialog.Builder(this)
+              .setTitle("AI • " + objective)
+              .setView(form)
+              .setNeutralButton("Copy request", null)
+              .setPositiveButton("Save draft", null)
+              .setNegativeButton("Close", null)
+              .create();
+      d.show();
+      d.getButton(-3)
+          .setOnClickListener(
+              v -> {
+                try {
+                  double limit = n(risk);
+                  if (!Double.isFinite(limit) || limit <= 0 || legs.isEmpty())
+                    throw new Exception();
+                  request.put("maxCumulativeLoss", limit);
+                  getPreferences(0).edit().putString("lastAiRequest", request.toString()).apply();
+                  String prompt = aiPrompt(objective, request);
+                  ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE))
+                      .setPrimaryClip(android.content.ClipData.newPlainText("AI request", prompt));
+                  Toast.makeText(this, "Request copied", 0).show();
+                } catch (Exception ex) {
+                  Toast.makeText(this, "Add legs and valid risk limit", 0).show();
+                }
+              });
+      d.getButton(-1)
+          .setOnClickListener(
+              v -> {
+                try {
+                  JSONObject plan = new JSONObject(response.getText().toString());
+                  getPreferences(0).edit().putString("unvalidatedAiDraft", plan.toString()).apply();
+                  Toast.makeText(this, "Saved unvalidated draft; execution disabled", 1).show();
+                  d.dismiss();
+                } catch (Exception ex) {
+                  response.setError("Valid JSON object required");
+                }
+              });
+    } catch (Exception ex) {
+      Toast.makeText(this, "Invalid strategy inputs", 0).show();
+    }
+  }
+
+  void scenarioMatrix() {
+    try {
+      double x = n(spot);
+      if (!Double.isFinite(x) || x <= 0 || legs.isEmpty()) throw new Exception();
+      StringBuilder b = new StringBuilder("Expiry P&L before costs\n");
+      for (int m : new int[] {-1000, -500, -300, -100, 0, 100, 300, 500, 1000})
+        b.append(String.format(Locale.US, "%+d pts   INR %.2f\n", m, payoff(Math.max(0, x + m))));
+      new AlertDialog.Builder(this)
+          .setTitle("Scenario matrix")
+          .setMessage(b.toString())
+          .setPositiveButton("OK", null)
+          .show();
+    } catch (Exception ex) {
+      Toast.makeText(this, "Add legs and valid spot", 0).show();
+    }
+  }
+
+  void scenario() {
+    EditText e = new EditText(this);
+    e.setInputType(8194);
+    e.setText(spot.getText());
+    new AlertDialog.Builder(this)
+        .setTitle("Expiry scenario: NIFTY spot")
+        .setView(e)
+        .setPositiveButton(
+            "Calculate",
+            (d, w) -> {
+              try {
+                double x = n(e);
+                if (!Double.isFinite(x) || x < 0) throw new Exception();
+                new AlertDialog.Builder(this)
+                    .setMessage(
+                        String.format(Locale.US, "Expiry P&L: INR %.2f (before costs)", payoff(x)))
+                    .setPositiveButton("OK", null)
+                    .show();
+              } catch (Exception ex) {
+                Toast.makeText(this, "Invalid spot", 0).show();
+              }
+            })
+        .setNegativeButton("Cancel", null)
+        .show();
+  }
+
+  void editLeg() {
+    String[] names = new String[legs.size()];
+    for (int i = 0; i < names.length; i++) {
+      double[] l = legs.get(i);
+      names[i] = (l[4] > 0 ? "BUY " : "SELL ") + l[0] + (l[3] == 0 ? " CE" : " PE");
+    }
+    new AlertDialog.Builder(this)
+        .setTitle("Select leg")
+        .setItems(
+            names,
+            (d, i) ->
+                new AlertDialog.Builder(this)
+                    .setItems(
+                        new String[] {"Edit", "Remove"},
+                        (a, j) -> {
+                          if (j == 1) {
+                            legs.remove(i);
+                            editing = -1;
+                            refresh();
+                          } else {
+                            double[] l = legs.get(i);
+                            editing = i;
+                            strike.setText("" + l[0]);
+                            premium.setText("" + l[1]);
+                            qty.setText("" + l[2]);
+                            type.setSelection((int) l[3]);
+                            side.setSelection(l[4] > 0 ? 0 : 1);
+                            output.setText(
+                                "Editing leg "
+                                    + (i + 1)
+                                    + ": change fields and tap Add leg to replace.");
+                          }
+                        })
+                    .show())
+        .show();
+  }
+
+  void save() {
+    try {
+      JSONArray a = new JSONArray();
+      for (double[] l : legs) {
+        JSONArray row = new JSONArray();
+        for (double x : l) row.put(x);
+        a.put(row);
+      }
+      getPreferences(0)
+          .edit()
+          .putString("legs", a.toString())
+          .putString("expiry", expiry.getText().toString())
+          .apply();
+      Toast.makeText(this, "Strategy saved", 0).show();
+    } catch (Exception e) {
+      output.setText("Save failed");
+    }
+  }
+
+  void restore() {
+    try {
+      JSONArray a = new JSONArray(getPreferences(0).getString("legs", "[]"));
+      legs.clear();
+      editing = -1;
+      for (int i = 0; i < a.length(); i++) {
+        double[] l = new double[5];
+        for (int j = 0; j < 5; j++) l[j] = a.getJSONArray(i).getDouble(j);
+        legs.add(l);
+      }
+      expiry.setText(getPreferences(0).getString("expiry", ""));
+      refresh();
+    } catch (Exception e) {
+      output.setText("Restore failed");
+    }
+  }
+
+  void strategyCards() {
+    label("READY-MADE STRATEGIES");
+    String[] groups = {"Bullish", "Bearish", "Neutral", "Volatile"};
+    String[][] names = {
+      {"Bull call spread", "Bull put spread"},
+      {"Bear put spread", "Bear call spread"},
+      {"Iron condor", "Iron fly"},
+      {"Long straddle", "Long strangle"}
+    };
+    for (int i = 0; i < groups.length; i++) {
+      label(groups[i]);
+      LinearLayout row = new LinearLayout(this);
+      for (String name : names[i]) {
+        Button b = new Button(this);
+        b.setAllCaps(false);
+        b.setText(name);
+        b.setTextColor(accent);
+        b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(panel));
+        row.addView(b, new LinearLayout.LayoutParams(0, dp(64), 1));
+        b.setOnClickListener(v -> templates(name));
+      }
+      root.addView(row);
+    }
+    button("All strategy templates", () -> templates());
+  }
+
+  void templates() {
+    templates(null);
+  }
+
+  void templates(String chosen) {
+    String[] names = {
+      "Iron condor",
+      "Bull put spread",
+      "Bear call spread",
+      "Iron fly",
+      "Long straddle",
+      "Bull call spread",
+      "Bear put spread",
+      "Short strangle",
+      "Long strangle",
+      "Call ratio spread"
+    };
+    android.content.DialogInterface.OnClickListener pick =
+        (d, i) -> {
+          try {
+            if (chain == null || !chainExpiry.equals(expiry.getText().toString()))
+              throw new Exception("Fetch option chain for selected expiry first");
+            if (!legs.isEmpty())
+              throw new Exception("Clear existing legs before applying a template");
+            double atm = Math.round(n(spot) / 50) * 50, q = n(qty);
+            double[][][] defs = {
+              {{-200, 1, 1}, {-100, 1, -1}, {100, 0, -1}, {200, 0, 1}},
+              {{-200, 1, 1}, {-100, 1, -1}},
+              {{100, 0, -1}, {200, 0, 1}},
+              {{-100, 1, 1}, {0, 1, -1}, {0, 0, -1}, {100, 0, 1}},
+              {{0, 0, 1}, {0, 1, 1}},
+              {{0, 0, 1}, {100, 0, -1}},
+              {{0, 1, 1}, {-100, 1, -1}},
+              {{-100, 1, -1}, {100, 0, -1}},
+              {{-100, 1, 1}, {100, 0, 1}},
+              {{0, 0, 1}, {100, 0, -1}, {100, 0, -1}}
+            };
+            ArrayList<double[]> next = new ArrayList<>();
+            for (double[] x : defs[i]) {
+              double k = atm + x[0];
+              JSONObject row = null;
+              Iterator<String> it = chain.keys();
+              while (it.hasNext()) {
+                String key = it.next();
+                if (Double.parseDouble(key) == k) {
+                  row = chain.getJSONObject(key);
+                  break;
+                }
+              }
+              if (row == null) throw new Exception("Strike missing: " + k);
+              double p = row.getJSONObject(x[1] == 0 ? "ce" : "pe").getDouble("last_price");
+              next.add(new double[] {k, p, q, x[1], x[2]});
+            }
+            legs = next;
+            editing = -1;
+            refresh();
+          } catch (Exception e) {
+            Toast.makeText(this, e.getMessage(), 1).show();
+          }
+        };
+    if (chosen == null)
+      new AlertDialog.Builder(this).setTitle("Choose template").setItems(names, pick).show();
+    else
+      for (int i = 0; i < names.length; i++)
+        if (names[i].equalsIgnoreCase(chosen)) {
+          pick.onClick(null, i);
+          break;
+        }
+  }
+
+  class Graph extends View {
+    Paint p = new Paint(3);
+
+    Graph() {
+      super(MainActivity.this);
+    }
+
+    protected void onDraw(Canvas c) {
+      super.onDraw(c);
+      double center;
+      try {
+        center = n(spot);
+      } catch (Exception e) {
+        center = 25000;
+      }
+      double lo = Math.max(0, center * (1 - chartWidth)), hi = center * (1 + chartWidth);
+      if (hi <= lo) return;
+      double m = 1;
+      for (int i = 0; i <= 100; i++)
+        m =
+            Math.max(
+                m,
+                Math.max(
+                    Math.abs(payoff(lo + (hi - lo) * i / 100)),
+                    Math.abs(theoretical(lo + (hi - lo) * i / 100))));
+      float w = getWidth(), h = getHeight();
+      p.setColor(ink);
+      p.setTextSize(22);
+      c.drawLine(0, h / 2, w, h / 2, p);
+      c.drawText("0", 4, h / 2 - 5, p);
+      c.drawText(String.format(Locale.US, "%.0f", m), 4, 50, p);
+      c.drawText(String.format(Locale.US, "%.0f", -m), 4, h - 35, p);
+      c.drawText(String.format(Locale.US, "%.0f", lo), 4, h - 5, p);
+      c.drawText(String.format(Locale.US, "%.0f", hi), w - 85, h - 5, p);
+      p.setColor(accent);
+      p.setStrokeWidth(4);
+      for (int i = 1; i <= 100; i++) {
+        p.setColor(payoff(lo + (hi - lo) * i / 100) >= 0 ? 0xff00875a : 0xffc03939);
+        c.drawLine(
+            w * (i - 1) / 100,
+            h / 2 - (float) (payoff(lo + (hi - lo) * (i - 1) / 100) / m * h * .45),
+            w * i / 100,
+            h / 2 - (float) (payoff(lo + (hi - lo) * i / 100) / m * h * .45),
+            p);
+      }
+      p.setColor(accent);
+      for (int i = 1; i <= 100; i++)
+        c.drawLine(
+            w * (i - 1) / 100,
+            h / 2 - (float) (theoretical(lo + (hi - lo) * (i - 1) / 100) / m * h * .45),
+            w * i / 100,
+            h / 2 - (float) (theoretical(lo + (hi - lo) * i / 100) / m * h * .45),
+            p);
+      p.setColor(ink);
+      p.setTextSize(24);
+      c.drawText("Expiry (red/green) • Model (blue)", 10, 28, p);
+    }
+  }
+}

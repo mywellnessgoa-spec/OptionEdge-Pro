@@ -12,6 +12,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - run: bash tests/run.sh
       - run: gradle :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
@@ -21,6 +22,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: OptionEdge-Pro-APK
@@ -43,15 +45,7 @@ jobs:
             adb shell am start -W -n com.optionedge.pro/.MainActivity
             sleep 3
             adb shell pidof com.optionedge.pro
-            adb exec-out screencap -p > screenshots/home.png
-            adb shell uiautomator dump /sdcard/window.xml
-            adb pull /sdcard/window.xml screenshots/home.xml
-            python3 -c 'import xml.etree.ElementTree as E,re,subprocess; n=next(n for n in E.parse("screenshots/home.xml").iter("node") if n.get("text")=="Strategy workspace"); a,b,c,d=map(int,re.findall(r"\d+",n.get("bounds"))); subprocess.check_call(["adb","shell","input","tap",str((a+c)//2),str((b+d)//2)])'
-            sleep 2
-            adb exec-out screencap -p > screenshots/builder.png
-            adb shell uiautomator dump /sdcard/window.xml
-            adb pull /sdcard/window.xml screenshots/builder.xml
-            grep -q 'Advanced Strategy Builder' screenshots/builder.xml
+            python3 tests/panels.py
             adb logcat -d > screenshots/logcat.txt
             adb shell pidof com.optionedge.pro
             if grep -q 'FATAL EXCEPTION' screenshots/logcat.txt; then exit 1; fi
