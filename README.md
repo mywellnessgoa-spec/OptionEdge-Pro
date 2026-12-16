@@ -26,7 +26,7 @@ Today's paper P&L includes baskets closed today and uses the last recorded mark 
 
 ## Local monitoring and data
 
-The foreground service polls Dhan from this phone with a six-second delay between cycles. It rotates open, unpaused basket expiries first. Without an active basket it polls the selected expiry or requests the nearest one. While Home is visible it consumes matching snapshots. Refresh other expiries and Analysis manually. A fresh snapshot indicates a recent chain request only. Live quotes requires a successful monitored update for the selected expiry and recent contract trade timestamps. It does not certify the entire chain. Delayed, skipped and retrying states require attention. The notification shows the latest poll result. Tap View positions for Manager.
+The foreground service polls Dhan from this phone with a six-second delay between cycles. It rotates open, unpaused basket expiries first. Without an active basket it polls the selected expiry or requests the nearest one. While Home is visible it consumes matching snapshots. Refresh other expiries and Analysis manually. A fresh snapshot indicates a recent chain request only. Live quotes requires a successful monitored update for the selected expiry and recent contract trade timestamps. It does not certify the entire chain. Delayed, skipped and retrying states require attention. The notification shows the latest poll result. Tap View positions for Position.
 
 Network errors trigger retries. HTTP 401 or 403 disables automatic monitoring until reconnection. The app does not renew broker tokens. Keep the device online, grant notifications and check system battery settings. Force-stop, reboot, sleep, Android background limits or loss of connectivity can interrupt evaluation. Android 15 can limit background data-sync foreground services to six hours in 24 hours. Reopen the app and verify status after interruptions. No server or live execution is enabled.
 
@@ -55,7 +55,7 @@ Inspect expiry risk, entry conditions, scenarios and management before replacing
 - Use **Build** for templates or individual legs. Quantity is contract units. Tap a row to edit, hold it to remove. Save named portfolios under Drafts on Home.
 - In **Payoff**, drag across the graph for expiry and theoretical P&L. Use the scenario comparison to vary time, IV and skew. It uses European Black–Scholes, a flat 6.5% rate and a linear IV skew. With chain data, the strongest put OI at or below spot and call OI at or above spot define two breach scenarios. These are stress assumptions.
 - **AI Plan** has a separate advisory export for comprehensive analysis. PDF, Markdown and plain text reports are for reading. For automatic management, use **Export V9 management request** with the desired original maximum loss and per-leg cost. Check the basket and any financial information before sharing. The operating system opens a share sheet. No AI account connection runs in the background.
-- Paste the returned JSON in **Manager → Import V9 plan** or upload a JSON file and tap **Review uploaded JSON**. Review every leg, rule and amount. Approval starts a paper basket at the exported premiums, which can be hypothetical. The device rejects unmatched, expired or already applied requests. Requests last 30 minutes. A new request for an existing basket supersedes its previous outstanding request.
+- Paste the returned JSON in **Position → Import V9 plan** or upload a JSON file and tap **Review uploaded JSON**. Review every leg, rule and amount. Approval starts a paper basket at the exported premiums, which can be hypothetical. The device rejects unmatched, expired or already applied requests. Requests last 30 minutes. A new request for an existing basket supersedes its previous outstanding request.
 
 ## Management response
 
@@ -71,7 +71,9 @@ For a conditional roll, a rules entry has this form.
 
 Rules are ordered. The next rule alone is eligible on a snapshot. Triggers are inclusive and support spotAbove, spotBelow, netAbove and netBelow. Each rule describes the entire same-expiry replacement. A roll closes all old legs and opens all new legs in one simulated operation. Gross units cannot exceed original units. The debit is the new signed premium value minus the old signed value, before costs. Missing replacement marks or a debit above the cap defer the roll. Costs that would trip an exit cause a full exit instead.
 
-## Manager and recovery
+## Position and recovery
+
+Open **Position** from the bottom navigation or the Paper portfolio shortcut on Home. Each basket lists its legs, expiry, plan version, profit and loss, limits, quote freshness and next roll condition. Use **Reanalyse** to share a basket with your AI. Import the returned plan, inspect the proposed rules and approve the update. The broker section provides read-only access to Dhan positions, orders and funds.
 
 - Start Dhan monitoring and grant notifications. The foreground service rotates among expiries, waiting six seconds after each request cycle. Each cycle uses an option chain and full quotes for current and next legs. It rejects requests older than 15 seconds and missing, future or older-than-15-second option trades. The underlying spot comes from the chain. An illiquid contract, rate limit or connection failure may prevent any exit. Check the last update and skipped count. The phone clock must be accurate.
 - Net P&L includes gross realized P&L across rolls plus open P&L minus paid and estimated closing costs. Peak net P&L begins at zero. Loss, target and trailing exits take precedence over adjustments. Once activated, the trailing floor rises with peak less drawdown. Each reached lock adds a minimum floor. Gaps can exceed limits. No guaranteed profit or recovery.

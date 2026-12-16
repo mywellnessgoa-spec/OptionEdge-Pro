@@ -117,6 +117,15 @@ public class PreviewTest {
    a.home.tick();
    Assert.assertNotNull(find(a.home,"Spot ≤ 24,700.00"));
    renderHome(a,w,h,"ReviewHome");
+   Assert.assertEquals("Position",a.nav[7].getText().toString());
+   find(a.home,"Position  ›").performClick();
+   Assert.assertEquals(7,a.active);
+   Assert.assertNotNull(find(a.screens[7],"Position"));
+   renderHome(a,w,h,"Position");
+   a.nav[0].performClick();
+   a.nav[7].performClick();
+   Assert.assertEquals(7,a.active);
+   a.nav[0].performClick();
    Performance perf=new Performance(a);
    perf.show();
    Assert.assertNotNull(find(perf.page,"Recorded net P&L    ₹+2,450.00"));

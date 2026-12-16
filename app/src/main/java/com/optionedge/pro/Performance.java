@@ -679,7 +679,7 @@ final class Performance {
                               PaperArchive.crypt(bytes.toByteArray(), password, false), "UTF-8"));
                   Book.check("paper-v1".equals(backup.getString("format")), "Unknown archive");
                   LocalFiles.restore(a, backup);
-                  msg = "Paper baskets restored. Check Manager before resuming.";
+                  msg = "Paper baskets restored. Check Position before resuming.";
                 } else {
                   List<JSONObject> states = a.ledger.list();
                   byte[] data =

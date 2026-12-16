@@ -198,7 +198,7 @@ public class MainActivity extends Activity {
     tabs.addView(nav[1], new LinearLayout.LayoutParams(0, dp(56), 1));
     tabs.addView(nav[7], new LinearLayout.LayoutParams(0, dp(56), 1));
     nav[4].setText("Analysis");
-    nav[7].setText("Manager");
+    nav[7].setText("Position");
     root = screens[3];
     heading("Connection", "Dhan market data · local paper monitoring");
     client = field("Dhan client ID", "");
@@ -217,7 +217,7 @@ public class MainActivity extends Activity {
     });
     button("Battery and notification settings",()->startActivity(new android.content.Intent(
       android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+getPackageName()))));
-    label("Allow notifications and check battery restrictions. Force-stop, power loss and Android time limits can stop monitoring. Reopen the app and check Manager.");
+    label("Allow notifications and check battery restrictions. Force-stop, power loss and Android time limits can stop monitoring. Reopen the app and check Position.");
     button("Back to Home",()->show(0));
     root = screens[0];
     home = new OptionsHome(this);
@@ -381,7 +381,7 @@ public class MainActivity extends Activity {
     button(
         "Deploy live • unavailable",
         () -> Toast.makeText(this, "Live submission locked • sandbox only", Toast.LENGTH_LONG).show());
-    button("Open V9 Position Manager", () -> show(7));
+    button("Open Position", () -> show(7));
     label("Legacy snapshot controls");
     button("Refresh and evaluate paper plan", () -> fetch());
     button("Close paper position", () -> paperClose());
@@ -427,7 +427,7 @@ public class MainActivity extends Activity {
     algoResult.setTextColor(ink);
     root.addView(algoResult);
     root = screens[7];
-    heading("Position Manager", "NIFTY  /  Paper baskets  •  Broker read-only");
+    heading("Position", "NIFTY  /  Paper baskets  •  Broker read-only");
     manager();
     heading("Broker & legacy journal", "Manual snapshot tools");
     button("Fetch Dhan positions", () -> brokerRead("positions"));

@@ -232,11 +232,11 @@ final class OptionsHome extends LinearLayout {
     new android.app.AlertDialog.Builder(a).setTitle(item.name+" · V"+item.state.optInt("version"))
         .setMessage((item.reason.isEmpty()?subtitle(item):item.reason)+"\nNext trigger · "+item.trigger
             +"\nPlan approved · "+clock(item.reviewed)
-            +(item.stale?"\nNo fresh mark. Refresh in Manager before relying on P&L.":"")
+            +(item.stale?"\nNo fresh mark. Refresh in Position before relying on P&L.":"")
             +"\n\nExport the current paper basket for AI review, then import a fresh matching plan. Approval resets the review clock.")
         .setPositiveButton("Export to AI",(d,i)->a.requestPlan(item.state))
         .setNeutralButton("Import plan",(d,i)->a.pasteManagement())
-        .setNegativeButton("Manager",(d,i)->a.show(7)).show();
+        .setNegativeButton("Position",(d,i)->a.show(7)).show();
   }
   private void pair(LinearLayout p,String key,String value){
     LinearLayout r=row(p);
@@ -316,7 +316,7 @@ final class OptionsHome extends LinearLayout {
       LinearLayout title=row(positions);
       TextView heading=text(title,"Paper portfolio",20,WHITE,true);
       heading.setGravity(Gravity.START);((LayoutParams)heading.getLayoutParams()).weight=2;
-      TextView manager=text(title,"Manager  ›",15,BLUE,true);
+      TextView manager=text(title,"Position  ›",15,BLUE,true);
       manager.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);manager.setMinHeight(d(44));
       manager.setOnClickListener(v->a.show(7));
       line(positions);

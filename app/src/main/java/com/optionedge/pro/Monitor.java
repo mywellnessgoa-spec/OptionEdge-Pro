@@ -308,7 +308,7 @@ public class Monitor extends Service {
       if (stopped || serial != generation) return;
       skipped = errors > 0;
       if (skipped) {
-        if (!alerted) alert("Paper update skipped · check contract quotes in Manager");
+        if (!alerted) alert("Paper update skipped · check contract quotes in Position");
         alerted = true;
       } else {
         alerted = false;
