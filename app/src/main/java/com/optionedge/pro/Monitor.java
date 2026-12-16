@@ -13,6 +13,31 @@ public class Monitor extends Service {
   private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor();
   private volatile boolean stopped;
   private int rotation;
+  private final Map<String,String> reviewNotices=new HashMap<>();
+
+  private void reviewNotice(JSONObject state) {
+    try { postReview(state); }
+    catch (RuntimeException | JSONException e) { android.util.Log.w("Monitor","Review notification unavailable"); }
+  }
+
+  private void postReview(JSONObject state) throws JSONException {
+    String id=state.getString("id");
+    NotificationManager notifications=getSystemService(NotificationManager.class);
+    android.content.SharedPreferences settings=getSharedPreferences("reviews",0);
+    if(!"OPEN".equals(state.optString("status")) || state.optBoolean("paused")
+        || !settings.getBoolean("notify",true)){
+      if(reviewNotices.remove(id)!=null)notifications.cancel(id,11);
+      return;
+    }
+    PaperReview review=new PaperReview(state,System.currentTimeMillis(),settings.getInt("minutes",60));
+    String key=state.getInt("version")+"-"+review.priority;
+    if(review.priority==0){
+      if(reviewNotices.remove(id)!=null)notifications.cancel(id,11);
+    }else if(!key.equals(reviewNotices.get(id))){
+      notifications.notify(id,11,eventNotification("AI review due · "+review.name+" · "+review.reason));
+      reviewNotices.put(id,key);
+    }
+  }
 
   public IBinder onBind(Intent i) {
     return null;
@@ -64,12 +89,14 @@ public class Monitor extends Service {
     Ledger db = Ledger.get(this);
     try {
       Map<String, List<JSONObject>> groups = new TreeMap<>();
-      for (JSONObject s : db.list())
+      for (JSONObject s : db.list()) {
+        if (!"OPEN".equals(s.optString("status")) || s.optBoolean("paused")) reviewNotice(s);
         if ("OPEN".equals(s.getString("status")) && !s.optBoolean("paused")) {
           String date = s.getString("expiry");
           if (!groups.containsKey(date)) groups.put(date, new ArrayList<>());
           groups.get(date).add(s);
         }
+      }
       if (groups.isEmpty()) {
         report("No unpaused baskets");
         return;
@@ -83,6 +110,7 @@ public class Monitor extends Service {
           try {
             JSONObject next = db.tick(s, q, false);
             count++;
+            reviewNotice(next);
             if (next.getJSONArray("events").length() > s.getJSONArray("events").length()) {
               String info =
                   s.getString("id").substring(0, 6)

@@ -18,9 +18,9 @@ def panel(name, heading, tab):
     assert any(n.get("text")==heading for n in nodes), name
     print("PASS", name)
 
-panel("home","Market overview",None)
+panel("home","Paper mode",None)
 panel("analysis","Analysis","Analysis")
 assert any("PCR / max pain" == n.get("text") for n in nodes)
 panel("builder","Advanced Strategy Builder","Builder")
 panel("manager","Position Manager","Manager")
-panel("return","Market overview","Home")
+panel("return","Paper mode","Home")

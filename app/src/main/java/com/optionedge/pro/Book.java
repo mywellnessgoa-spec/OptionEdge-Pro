@@ -266,6 +266,7 @@ final class Book {
     double net = sum(real, floating, -cost), peak = Math.max(net, number(s, "peak"));
     if (q.has("structure")) s.put("structure", q.getJSONObject("structure"));
     s.remove("notice");
+    PaperReview.recordDay(s,t);
     s.put("last", t).put("spot", spot).put("net", net).put("peak", peak).put("quotes", q);
     ManagementRisk.Action action = decision(p, net, peak, now - t);
     String reason = emergency ? "MANUAL" : action.name();

@@ -16,7 +16,7 @@ public class MainActivity extends Activity {
   TextView status;
   OptionsHome home;
   AnalysisPanel analysis;
-  TextView payoffTab;
+  TextView payoffTab,buildTab;
   int active = 0;
 
   int dp(int n) {
@@ -25,6 +25,7 @@ public class MainActivity extends Activity {
 
   void show(int i) {
     active = i;
+    shell.getChildAt(0).setVisibility(i==0 ? View.GONE : View.VISIBLE);
     status.setVisibility(i==0 || i==4 ? View.GONE : View.VISIBLE);
     for (int j = 0; j < 8; j++) {
       ((View) screens[j].getParent()).setVisibility(j == i ? View.VISIBLE : View.GONE);
@@ -233,6 +234,7 @@ public class MainActivity extends Activity {
       b.setGravity(Gravity.CENTER);
       b.setFocusable(true);
       if (j == 1) payoffTab = b;
+      if (j == 0) buildTab = b;
       b.setMinWidth(0);
       b.setText(titles[j]);
       b.setPadding(0, 0, 0, 0);
@@ -528,6 +530,18 @@ public class MainActivity extends Activity {
                       home.update(snapshot);
                       analysis.update(snapshot, packet);
                     });
+                try {
+                  JSONObject indexes=MarketResearch.indexes((path,payload)->Feed.post(c,t,path,payload),
+                      System.currentTimeMillis());
+                  runOnUiThread(()->{
+                    if(sequence==fetchSequence && !isDestroyed()){
+                      home.indexes(indexes);
+                      analysis.indexes(indexes);
+                    }
+                  });
+                } catch(Exception unavailable) {
+                  // The independently loaded chain remains available.
+                }
               } catch (Exception ex) {
                 runOnUiThread(
                     () -> {
@@ -1563,6 +1577,11 @@ public class MainActivity extends Activity {
         Book.check(n(fee) >= 0, "Check costs");
       } else {
         req = ledger.read(basket.getString("id"));
+        PaperReview review=new PaperReview(req,System.currentTimeMillis(),
+            getSharedPreferences("reviews",0).getInt("minutes",60));
+        req.put("reviewReason",review.reason.isEmpty()?"Manual review":review.reason)
+            .put("lastApproval",review.reviewed).put("nextReview",review.due)
+            .put("staleMark",review.stale);
         req.remove("versions");
         Book.check("OPEN".equals(req.getString("status")), "Basket has closed");
         // Feed constructs quotes from selected market fields only. No account/session payload.

@@ -138,14 +138,21 @@ final class MarketResearch {
     return out.put("recentTimeOHLC",recent);
   }
 
-  static JSONObject context(Feed.Source source,long now) throws JSONException {
+  static JSONObject indexes(Feed.Source source,long now) throws JSONException {
     JSONObject out=new JSONObject().put("requestedAt",now);
     try{
-      JSONObject ids=new JSONObject().put("IDX_I",new JSONArray().put(21));
-      double vix=Book.positive(source.get("marketfeed/ohlc",ids).getJSONObject("IDX_I")
-          .getJSONObject("21"),"last_price");
+      JSONObject ids=new JSONObject().put("IDX_I",new JSONArray().put(21).put(13));
+      JSONObject quotes=source.get("marketfeed/ohlc",ids).getJSONObject("IDX_I");
+      JSONObject spot=quotes.optJSONObject("13");
+      if(spot!=null)put(out,"previousClose",OptionSnapshot.Strike.positive(spot.optJSONObject("ohlc"),"close"));
+      double vix=Book.positive(quotes.getJSONObject("21"),"last_price");
       out.put("IndiaVIX",vix);
     }catch(Exception e){out.put("IndiaVIX",JSONObject.NULL);}
+    return out;
+  }
+
+  static JSONObject context(Feed.Source source,long now) throws JSONException {
+    JSONObject out=indexes(source,now);
     SimpleDateFormat f=new SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US);
     f.setTimeZone(TimeZone.getTimeZone("Asia/Kolkata"));
     for(int minutes:new int[]{5,15}){

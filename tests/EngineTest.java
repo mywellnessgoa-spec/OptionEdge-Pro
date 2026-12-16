@@ -121,6 +121,32 @@ public class EngineTest {
             .put("rules", new JSONArray().put(rule));
     JSONObject response = new JSONObject().put("snapshotId", "A").put("management", plan);
     JSONObject a = Book.approve(req, response, null, 2);
+    JSONObject reviewState=new JSONObject(a.toString()).put("spot",100).put("net",12).put("last",10);
+    ok(new PaperReview(reviewState,11,60).priority==0);
+    ok(new PaperReview(reviewState,3600002,60).priority==2);
+    reviewState.put("spot",98.2);
+    ok(new PaperReview(reviewState,11,60).priority==3);
+    ok(new PaperReview(reviewState,15011,60).priority==0);
+    reviewState.put("net",-24);
+    ok(new PaperReview(reviewState,11,60).priority==5);
+    reviewState.put("paused",true);
+    ok(new PaperReview(reviewState,11,60).priority==0);
+    reviewState.put("paused",false).put("step",1).put("net",10);
+    ok(new PaperReview(reviewState,11,60).priority==4);
+    reviewState.put("planExpiresAt",100);
+    ok(new PaperReview(reviewState,101,60).priority==6);
+    long midnight=66600000L;
+    java.util.List<JSONObject> one=java.util.Collections.singletonList(reviewState);
+    ok(PaperReview.daily(one,midnight-1)==10);
+    ok(Double.isNaN(PaperReview.daily(one,midnight)));
+    PaperReview.recordDay(reviewState,midnight);
+    reviewState.put("last",midnight).put("net",14);
+    ok(PaperReview.daily(one,midnight)==4);
+    PaperReview.recordDay(reviewState,midnight+1);
+    reviewState.put("status","MANUAL").put("net",8);
+    ok(PaperReview.daily(one,midnight+1)==-2);
+    ok(PaperReview.daily(one,midnight+86400000)==0);
+    System.out.println("PASS scheduled, paused, stale, proximity, loss, roll and expiry reviews plus IST day rollover");
     JSONObject request2 = new JSONObject(req.toString()).put("protocol", "OptionEdge/2.0")
         .put("requestId", "request-1");
     JSONObject good = new JSONObject(java.nio.file.Files.readString(

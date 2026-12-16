@@ -108,7 +108,14 @@ final class AnalysisPanel {
     fill(v,false);v.setFocusable(true);v.setOnClickListener(x->fn.run());
     return v;
   }
-  private void select(boolean strategy){
+  void indexes(JSONObject values){
+    if(context==null)context=values;
+    else try{
+      context.put("IndiaVIX",values.opt("IndiaVIX")).put("indexRequestedAt",values.optLong("requestedAt"));
+    }catch(JSONException ex){a.warn(ex);}
+    if(a.active==4)render();
+  }
+  void select(boolean strategy){
     fill(left,!strategy);fill(right,strategy);
     data.setVisibility(strategy?View.GONE:View.VISIBLE);
     ai.setVisibility(strategy?View.VISIBLE:View.GONE);
@@ -226,7 +233,7 @@ final class AnalysisPanel {
       a.runOnUiThread(()->{
         loading=false;
         if(a.isDestroyed()||a.isFinishing())return;
-        if(target==snapshot)context=value;
+        if(target==snapshot){context=value;a.home.indexes(value);}
         if(a.active==4){render();if(target==snapshot && matching())technicals();}
       });
     }).start();

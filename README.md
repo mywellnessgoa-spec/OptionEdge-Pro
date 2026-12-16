@@ -12,7 +12,11 @@ This Android build supports NIFTY paper baskets. It has no enabled production or
 
 The Home dashboard uses the selected Dhan NIFTY chain. The displayed IST timestamp refers to the request. Snapshots older than 15 seconds are flagged stale. A recent snapshot cannot establish the age of every last trade. Home does not stream. Manual spot inputs affect the editor independently.
 
-ATM is the nearest listed strike, choosing the lower strike on ties. ATM IV averages the two quoted IVs. The short straddle graphic marks strike plus and minus total premium at expiry before fees. It does not estimate probabilities. The OI toggle compares current and previous OI in lakh. PCR and max pain use the whole chain. Missing OI blocks aggregate calculations. India VIX, IV rank, technical signals and market breadth are unavailable here. See Manager for full basket state.
+Home shows expiry, calendar days to expiry, ATM IV and open interest PCR. ATM uses the nearest listed strike and the lower strike on ties. A separate Dhan index request supplies India VIX and the previous NIFTY close for the percentage change. Missing data appears as a dash. Use Analysis for the detail and AI export.
+
+Today's paper P&L includes baskets closed today and uses the last recorded mark before the IST day for carried positions. It can differ from a broker statement. Each basket card shows cumulative net P&L. Expand a basket to inspect the trigger and plan version. Use Review basket to export its state and import a replacement for validation and approval.
+
+Home settings offers a review interval from 15 to 120 minutes, defaulting to 60 from the latest approval. Drawdown and expiry can shorten it. Proximity to a trigger, loss usage, adjustments and plan expiry can prompt immediate review. Pausing a basket suppresses reminders. Stale marks cannot trigger price alerts. Android reminders depend on notification permission and successful foreground monitor polls. Review prompts never execute trades.
 
 ## Analysis
 

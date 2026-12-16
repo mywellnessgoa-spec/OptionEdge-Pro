@@ -45,6 +45,8 @@ public class PreviewTest {
        OptionSnapshot snap=new OptionSnapshot(chain,24750,date,now);
        JSONObject packet=MarketResearch.market(snap,chain);
        a.analysis.update(snap,packet);
+       a.home.update(snap);
+       a.home.indexes(new JSONObject().put("requestedAt",now).put("IndiaVIX",13.82).put("previousClose",24567.55));
        JSONObject request=StrategyResearch.request(packet,null,200000,5000,20,"Weekly","AI decides",now);
        a.getPreferences(0).edit().putString("research-request",request.toString()).apply();
        JSONObject plan=new JSONObject(new String(java.nio.file.Files.readAllBytes(
@@ -86,6 +88,50 @@ public class PreviewTest {
      save(b,names[j]);
    }
    save(sheet,"AnalysisOverview");
+   a.nav[0].performClick();
+   ((android.widget.TextView)find(a.home,"» OptionEdge PRO")).setText("» OptionEdge PRO · Demo");
+   Assert.assertNotNull(find(a.home,"No open paper strategies"));
+   JSONObject request=new JSONObject(a.getPreferences(0).getString("research-request",""));
+   JSONObject draft=StrategyResearch.draft(request,proposal,System.currentTimeMillis());
+   for(int i=0;i<2;i++){
+     JSONObject r=new JSONObject(draft.toString()).put("id","basket-"+i)
+         .put("strategyName",i==0?"Iron Condor":"Bull Call Spread");
+     JSONObject plan=new JSONObject(proposal.getJSONObject("plan").toString()).put("strategyId",r.getString("id"));
+     JSONObject state=Book.approve(r,plan,null,System.currentTimeMillis());
+     long mark=System.currentTimeMillis();
+     state.put("net",i==0?1600:850).put("peak",i==0?1600:850).put("last",mark);
+     if(i==0)state.getJSONObject("plan").getJSONArray("rules").put(new JSONObject()
+        .put("when","spotBelow").put("level",24700));
+     state.put("spot",25000);
+     store(a,state);
+   }
+   a.home.drawMarket();
+   Assert.assertNotNull(find(a.home,"₹+2,450.00"));
+   renderHome(a,w,h,"NormalHome");
+   JSONObject due=a.ledger.read("basket-0");
+   store(a,due.put("spot",24750).put("last",System.currentTimeMillis()));
+   a.home.tick();
+   Assert.assertNotNull(find(a.home,"Spot ≤ 24,700.00"));
+   renderHome(a,w,h,"ReviewHome");
+   find(a.home,"✧  AI strategy").performClick();
+   Assert.assertEquals(4,a.active);
+   Assert.assertEquals(View.VISIBLE,((View)find(a.shell,"Trading preferences").getParent()).getVisibility());
+   a.nav[0].performClick();
+   find(a.home,"Build manually").performClick();
+   Assert.assertEquals(1,a.active);
+ }
+ void store(MainActivity a,JSONObject state)throws Exception{
+   a.ledger.getWritableDatabase().execSQL("INSERT OR REPLACE INTO baskets(id,state) VALUES (?,?)",
+      new Object[]{state.getString("id"),state.toString()});
+ }
+ void renderHome(MainActivity a,int w,int h,String name)throws Exception{
+   View v=a.shell;
+   v.forceLayout();
+   v.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));
+   v.layout(0,0,w,h);
+   Bitmap b=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+   v.draw(new Canvas(b));
+   save(b,name);
  }
  android.view.View find(android.view.View v,String s){
    if(v instanceof android.widget.TextView && ((android.widget.TextView)v).getText().toString().equals(s))return v;

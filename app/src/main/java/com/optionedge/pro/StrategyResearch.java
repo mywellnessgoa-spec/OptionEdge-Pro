@@ -62,7 +62,7 @@ final class StrategyResearch {
     JSONObject compact=new JSONObject();
     for(String key:"protocol id requestId snapshotId version asOf symbol expiry spot maxCumulativeLoss fee".split(" "))
       compact.put(key,request.get(key));
-    compact.put("legs",legs).put("snapshotSource","AI_RESEARCH_DRAFT")
+    compact.put("strategyName",proposal.getString("name")).put("legs",legs).put("snapshotSource","AI_RESEARCH_DRAFT")
         .put("chainFetchedAt",market.getLong("chainRequestedAt"));
     JSONObject plan=proposal.getJSONObject("plan");
     Book.approve(compact,plan,null,now);
