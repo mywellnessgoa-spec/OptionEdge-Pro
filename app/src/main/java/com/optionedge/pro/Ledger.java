@@ -6,7 +6,7 @@ import android.database.sqlite.*;
 import java.util.*;
 import org.json.*;
 
-final class Ledger extends SQLiteOpenHelper {
+final class Ledger extends SQLiteOpenHelper implements Orders.Journal {
   private static Ledger instance;
 
   static synchronized Ledger get(Context c) {
@@ -20,6 +20,41 @@ final class Ledger extends SQLiteOpenHelper {
 
   public void onCreate(SQLiteDatabase db) {
     db.execSQL("CREATE TABLE baskets(id TEXT PRIMARY KEY, state TEXT NOT NULL)");
+  }
+
+  public void onOpen(SQLiteDatabase db) {
+    super.onOpen(db);
+    db.execSQL(
+        "CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY,payload TEXT,state TEXT,filled"
+            + " INTEGER)");
+  }
+
+  public synchronized boolean reserve(String id, String payload) {
+    SQLiteDatabase db = getWritableDatabase();
+    try (Cursor c = db.rawQuery("SELECT payload FROM orders WHERE id=?", new String[] {id})) {
+      if (c.moveToFirst()) {
+        Book.check(payload.equals(c.getString(0)), "Correlation ID reused for different order");
+        return false;
+      }
+    }
+    db.execSQL("INSERT INTO orders VALUES(?,?,'RESERVED',0)", new Object[] {id, payload});
+    return true;
+  }
+
+  public synchronized void update(String id, String status, int filled) {
+    ContentValues values = new ContentValues();
+    values.put("state", status);
+    values.put("filled", filled);
+    Book.check(
+        getWritableDatabase()
+                .update(
+                    "orders",
+                    values,
+                    "id=? AND filled<=? AND (state NOT IN ('FILLED','STOPPED','PARTIAL_STOPPED') OR"
+                        + " state=?)",
+                    new String[] {id, Integer.toString(filled), status})
+            == 1,
+        "Regressive broker state");
   }
 
   public void onUpgrade(SQLiteDatabase db, int a, int b) {

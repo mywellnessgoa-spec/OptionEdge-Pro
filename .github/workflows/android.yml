@@ -13,7 +13,11 @@ jobs:
         with:
           gradle-version: '8.9'
       - run: bash tests/run.sh
-      - run: gradle :app:assembleDebug
+      - run: gradle :app:assembleDebug :app:assembleDebugAndroidTest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: instrumentation
+          path: app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
       - uses: actions/upload-artifact@v4
         with:
           name: OptionEdge-Pro-APK
@@ -26,6 +30,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: OptionEdge-Pro-APK
+          path: apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: instrumentation
           path: apk
       - name: Enable KVM
         run: |
@@ -41,6 +49,12 @@ jobs:
           script: |
             mkdir -p screenshots
             adb install -r apk/app-debug.apk
+            adb install -r -t apk/app-debug-androidTest.apk
+            adb shell am instrument -w -e phase write com.optionedge.pro.test/com.optionedge.pro.RecoveryTest | tee screenshots/write.txt
+            grep -q PASS-write screenshots/write.txt
+            adb shell am force-stop com.optionedge.pro
+            adb shell am instrument -w -e phase read com.optionedge.pro.test/com.optionedge.pro.RecoveryTest | tee screenshots/read.txt
+            grep -q PASS-read screenshots/read.txt
             adb logcat -c
             adb shell am start -W -n com.optionedge.pro/.MainActivity
             sleep 3

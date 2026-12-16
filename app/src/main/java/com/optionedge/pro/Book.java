@@ -74,6 +74,7 @@ final class Book {
             && now >= request.getLong("asOf")
             && now - request.getLong("asOf") <= 1800000,
         "Expired or unrelated request");
+    check(response.toString().length() <= 24000, "V9 response exceeds 24,000 characters");
     response = new JSONObject(response.toString());
     JSONObject p = response.getJSONObject("management");
     keys(p, "maxLoss targetProfit activation drawdown rules");
@@ -119,6 +120,9 @@ final class Book {
       check(
           validate(r.getJSONArray("legs"), false) <= s.getInt("capacity"), "Increased gross units");
     }
+    check(
+        s.getJSONArray("versions").toString().length() + response.toString().length() < 200000,
+        "Plan archive full");
     s.getJSONArray("versions").put(new JSONObject().put("approved", now).put("response", response));
     return s.put("version", s.getInt("version") + 1).put("plan", p).put("step", 0);
   }
@@ -162,6 +166,8 @@ final class Book {
         fee = number(s, "fee");
     double cost = number(s, "costs") + fee * legs.length();
     double net = ManagementRisk.net(real, floating, cost), peak = Math.max(net, number(s, "peak"));
+    if (q.has("structure")) s.put("structure", q.getJSONObject("structure"));
+    s.remove("notice");
     s.put("last", t).put("spot", spot).put("net", net).put("peak", peak).put("quotes", q);
     ManagementRisk.Action action = ManagementRisk.evaluate(limits(p), net, peak, now - t, 15000);
     String reason = emergency ? "MANUAL" : action.name();

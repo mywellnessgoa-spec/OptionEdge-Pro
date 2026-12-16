@@ -1,0 +1,95 @@
+package com.optionedge.pro;
+
+import android.app.*;
+import android.os.*;
+import org.json.*;
+
+/** Run twice from adb so the second pass reads a newly started app process. */
+public class RecoveryTest extends Instrumentation {
+  private String phase;
+
+  @Override
+  public void onCreate(Bundle args) {
+    phase = args.getString("phase");
+    start();
+  }
+
+  @Override
+  public void onStart() {
+    Bundle out = new Bundle();
+    try {
+      Ledger db = Ledger.get(getTargetContext());
+      long now = System.currentTimeMillis();
+      if ("write".equals(phase)) {
+        JSONObject leg =
+            new JSONObject()
+                .put("strike", 25000)
+                .put("premium", 100)
+                .put("quantity", 10)
+                .put("type", "CE")
+                .put("side", "BUY");
+        JSONObject req =
+            new JSONObject()
+                .put("version", 0)
+                .put("snapshotId", "test")
+                .put("asOf", now)
+                .put("maxCumulativeLoss", 1000)
+                .put("fee", 1)
+                .put("expiry", "2099-12-31")
+                .put("legs", new JSONArray().put(leg));
+        JSONObject p =
+            new JSONObject()
+                .put("snapshotId", "test")
+                .put(
+                    "management",
+                    new JSONObject()
+                        .put("maxLoss", 900)
+                        .put("targetProfit", 500)
+                        .put("activation", 200)
+                        .put("drawdown", 100)
+                        .put("rules", new JSONArray()));
+        JSONObject a = db.approve(req.put("id", "basket-A"), p, true);
+        db.approve(req.put("id", "basket-B"), p, true);
+        Book.check(db.reserve("test-order", "fixture"), "Reserve failed");
+        db.update("test-order", "PARTIAL", 3);
+        db.pause("basket-B", true);
+        JSONObject q =
+            new JSONObject()
+                .put("expiry", "2099-12-31")
+                .put("time", now)
+                .put("spot", 25200)
+                .put("25000CE", 130);
+        db.tick(a, q, false);
+        try {
+          db.tick(a, q, false);
+          throw new AssertionError("replayed");
+        } catch (IllegalArgumentException expected) {
+        }
+      } else {
+        Book.check(!db.reserve("test-order", "fixture"), "Duplicate after restart");
+        JSONObject a = db.read("basket-A");
+        Book.check(
+            a.getDouble("peak") == 298 && db.read("basket-B").getBoolean("paused"), "lost state");
+        JSONObject q =
+            new JSONObject()
+                .put("expiry", "2099-12-31")
+                .put("time", now)
+                .put("spot", 25100)
+                .put("25000CE", 115);
+        try {
+          db.tick(db.read("basket-B"), q, false);
+          throw new AssertionError("paused tick");
+        } catch (IllegalArgumentException expected) {
+        }
+        Book.check(
+            "EXIT_TRAILING".equals(db.tick(a, q, false).getString("status")),
+            "Missing trailing exit");
+      }
+      out.putString("recovery", "PASS-" + phase);
+      finish(Activity.RESULT_OK, out);
+    } catch (Throwable e) {
+      out.putString("error", android.util.Log.getStackTraceString(e));
+      finish(Activity.RESULT_CANCELED, out);
+    }
+  }
+}

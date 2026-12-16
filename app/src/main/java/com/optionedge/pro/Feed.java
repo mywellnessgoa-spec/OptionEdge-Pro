@@ -60,6 +60,6 @@ final class Feed {
           out.put((long) strike + cp.toUpperCase(Locale.US), opt.getDouble("last_price"));
       }
     }
-    return out;
+    return out.put("structure", Scenario.structure(chain, out.getDouble("spot")));
   }
 }

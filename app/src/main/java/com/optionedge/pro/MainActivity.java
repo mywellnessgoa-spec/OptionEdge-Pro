@@ -160,10 +160,7 @@ public class MainActivity extends Activity {
     }
     tabs = new LinearLayout(this);
     tabs.setBackgroundColor(panel);
-    HorizontalScrollView navScroll = new HorizontalScrollView(this);
-    navScroll.setHorizontalScrollBarEnabled(false);
-    navScroll.addView(tabs);
-    shell.addView(navScroll);
+    shell.addView(tabs, new LinearLayout.LayoutParams(-1, dp(56)));
     String[] names = {"Home", "Builder", "Risk", "Login", "Chain", "Drafts", "Algo", "Trades"};
     for (int i = 0; i < 8; i++) {
       final int index = i;
@@ -175,13 +172,13 @@ public class MainActivity extends Activity {
       nav[i].setPadding(0, 0, 0, 0);
       nav[i].setAllCaps(false);
       nav[i].setBackgroundColor(panel);
-      if (i == 0 || i == 4 || i == 1 || i == 7) {}
+
       nav[i].setOnClickListener(v -> show(index));
     }
-    tabs.addView(nav[0], new LinearLayout.LayoutParams(dp(85), dp(56)));
-    tabs.addView(nav[4], new LinearLayout.LayoutParams(dp(85), dp(56)));
-    tabs.addView(nav[1], new LinearLayout.LayoutParams(dp(85), dp(56)));
-    tabs.addView(nav[7], new LinearLayout.LayoutParams(dp(85), dp(56)));
+    tabs.addView(nav[0], new LinearLayout.LayoutParams(0, dp(56), 1));
+    tabs.addView(nav[4], new LinearLayout.LayoutParams(0, dp(56), 1));
+    tabs.addView(nav[1], new LinearLayout.LayoutParams(0, dp(56), 1));
+    tabs.addView(nav[7], new LinearLayout.LayoutParams(0, dp(56), 1));
     nav[4].setText("Analysis");
     nav[7].setText("Manager");
     root = screens[3];
@@ -199,6 +196,7 @@ public class MainActivity extends Activity {
     button("Open option chain", () -> show(4));
     button("Strategy workspace", () -> show(1));
     button("Draft portfolios", () -> show(5));
+    button("Manual signal controls", () -> show(6));
     button("Market analytics • PCR / max pain", () -> marketStats());
     spot = field("Underlying spot", "25000");
     root = screens[1];
@@ -222,6 +220,9 @@ public class MainActivity extends Activity {
       final int index = j;
       Button b = new Button(this);
       b.setText(titles[j]);
+      b.setPadding(0, 0, 0, 0);
+      b.setTextSize(12);
+      b.setSingleLine(true);
       b.setAllCaps(false);
       b.setTextColor(ink);
       b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(panel));
@@ -330,6 +331,8 @@ public class MainActivity extends Activity {
     button(
         "Deploy live • unavailable",
         () -> Toast.makeText(this, "Live execution engine not implemented", 1).show());
+    button("Open V9 Position Manager", () -> show(7));
+    label("Legacy snapshot controls");
     button("Refresh and evaluate paper plan", () -> fetch());
     button("Close paper position", () -> paperClose());
     button(
@@ -386,6 +389,7 @@ public class MainActivity extends Activity {
     button("Fetch Dhan positions", () -> brokerRead("positions"));
     button("Fetch Dhan orders", () -> brokerRead("orders"));
     button("Fetch funds", () -> brokerRead("fundlimit"));
+    button("Open legacy snapshot from editor", this::paperOpen);
     button("Refresh paper journal", () -> paperView());
     button("Close paper position at snapshot", () -> paperClose());
     positionResult = new TextView(this);
@@ -454,6 +458,7 @@ public class MainActivity extends Activity {
     graph.invalidate();
   }
 
+  long chainFetched;
   long fetchSequence;
 
   void fetch() {
@@ -515,6 +520,7 @@ public class MainActivity extends Activity {
                     () -> {
                       if (sequence != fetchSequence) return;
                       chain = oc;
+                      chainFetched = System.currentTimeMillis();
                       chainExpiry = e;
                       spot.setText(d.optString("last_price"));
                       status.setText(
@@ -841,7 +847,12 @@ public class MainActivity extends Activity {
       }
     if (workspaceMonitor != null)
       workspaceMonitor.setText(
-          (getPreferences(0).contains("paperActive") ? "Paper position open" : "No paper position")
+          "V9 service • "
+              + Monitor.message
+              + "\nLegacy • "
+              + (getPreferences(0).contains("paperActive")
+                  ? "Paper position open"
+                  : "No paper position")
               + "\n"
               + (getPreferences(0).contains("armedExitPlan")
                   ? "Snapshot exit rules armed"
@@ -1542,10 +1553,10 @@ public class MainActivity extends Activity {
               .put("type", l[3] == 0 ? "CE" : "PE")
               .put("side", l[4] > 0 ? "BUY" : "SELL"));
     Book.validate(a, true);
-    return new JSONObject()
-        .put("legs", a)
-        .put("spot", n(spot))
-        .put("expiry", expiry.getText().toString());
+    JSONObject data = new JSONObject();
+    if (chain != null && chainExpiry.equals(expiry.getText().toString()))
+      data.put("structure", Scenario.structure(chain, n(spot))).put("chainFetchedAt", chainFetched);
+    return data.put("legs", a).put("spot", n(spot)).put("expiry", expiry.getText().toString());
   }
 
   void lab(JSONObject basket) {
@@ -1613,10 +1624,15 @@ public class MainActivity extends Activity {
       req.put("snapshotId", UUID.randomUUID().toString())
           .put("asOf", System.currentTimeMillis())
           .put("symbol", "NIFTY");
-      getPreferences(0)
-          .edit()
-          .putString("request-" + req.getString("snapshotId"), req.toString())
-          .apply();
+      Book.check(req.toString().length() < 120000, "Archive too large to share");
+      android.content.SharedPreferences.Editor cleanup = getPreferences(0).edit();
+      for (String k : getPreferences(0).getAll().keySet())
+        if (k.startsWith("request-")) {
+          JSONObject prior = new JSONObject(getPreferences(0).getString(k, "{}"));
+          if (System.currentTimeMillis() - prior.optLong("asOf") > 1800000
+              || req.getString("id").equals(prior.optString("id"))) cleanup.remove(k);
+        }
+      cleanup.putString("request-" + req.getString("snapshotId"), req.toString()).apply();
       String prompt =
           "Analyse the NIFTY basket, cumulative results and risks. Return JSON only with snapshotId"
               + " copied exactly, rationale and management. management must contain positive"
@@ -1708,6 +1724,7 @@ public class MainActivity extends Activity {
         "Emergency stop • pause all baskets",
         () -> {
           try {
+            getPreferences(0).edit().remove("armedExitPlan").apply();
             stopService(new android.content.Intent(this, Monitor.class));
             for (JSONObject s : ledger.list())
               if ("OPEN".equals(s.getString("status"))) ledger.pause(s.getString("id"), true);
@@ -1717,6 +1734,7 @@ public class MainActivity extends Activity {
           }
         });
     button("Import V9 plan", () -> pasteManagement());
+    button("Upload AI report / JSON", this::pickAiFile);
     button("Review uploaded JSON", () -> deployApprovedPaper());
     cards = new LinearLayout(this);
     cards.setOrientation(1);
@@ -2297,6 +2315,23 @@ public class MainActivity extends Activity {
       super(MainActivity.this);
     }
 
+    @Override
+    public boolean onTouchEvent(MotionEvent e) {
+      if (e.getActionMasked() == MotionEvent.ACTION_DOWN)
+        getParent().requestDisallowInterceptTouchEvent(true);
+      if (e.getActionMasked() == MotionEvent.ACTION_UP
+          || e.getActionMasked() == MotionEvent.ACTION_CANCEL)
+        getParent().requestDisallowInterceptTouchEvent(false);
+      try {
+        double center = n(spot), lo = Math.max(0, center * (1 - chartWidth));
+        selectedSpot =
+            lo + (center * (1 + chartWidth) - lo) * Math.min(1, Math.max(0, e.getX() / getWidth()));
+        invalidate();
+      } catch (Exception ignored) {
+      }
+      return true;
+    }
+
     protected void onDraw(Canvas c) {
       super.onDraw(c);
       double center;
@@ -2345,7 +2380,20 @@ public class MainActivity extends Activity {
             p);
       p.setColor(ink);
       p.setTextSize(24);
-      c.drawText("Expiry (red/green) • Model (blue)", 10, 28, p);
+      if (selectedSpot >= lo && selectedSpot <= hi) {
+        float x = (float) (w * (selectedSpot - lo) / (hi - lo));
+        c.drawLine(x, 38, x, h - 30, p);
+        c.drawText(
+            String.format(
+                Locale.US,
+                "%.0f    Expiry ₹%+.0f    Model ₹%+.0f",
+                selectedSpot,
+                payoff(selectedSpot),
+                theoretical(selectedSpot)),
+            10,
+            28,
+            p);
+      } else c.drawText("Drag to inspect • Expiry (red/green) • Model (blue)", 10, 28, p);
     }
   }
 }

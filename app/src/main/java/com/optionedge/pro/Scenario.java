@@ -42,6 +42,35 @@ final class Scenario {
     return total;
   }
 
+  static JSONObject structure(JSONObject oc, double spot) throws JSONException {
+    double support = 0, resistance = 0, puts = 0, calls = 0, po = 0, co = 0;
+    java.util.Iterator<String> it = oc.keys();
+    while (it.hasNext()) {
+      String key = it.next();
+      double k = Double.parseDouble(key);
+      JSONObject line = oc.getJSONObject(key),
+          pe = line.optJSONObject("pe"),
+          ce = line.optJSONObject("ce");
+      double p = pe == null ? 0 : Math.max(0, pe.optDouble("oi", 0)),
+          c = ce == null ? 0 : Math.max(0, ce.optDouble("oi", 0));
+      puts += p;
+      calls += c;
+      if (k <= spot && p > po) {
+        support = k;
+        po = p;
+      }
+      if (k >= spot && c > co) {
+        resistance = k;
+        co = c;
+      }
+    }
+    JSONObject result = new JSONObject();
+    if (calls > 0) result.put("pcr", puts / calls);
+    if (support > 0) result.put("putWall", support);
+    if (resistance > 0) result.put("callWall", resistance);
+    return result;
+  }
+
   static String compare(JSONObject s, double iv, double days, double skew) throws JSONException {
     double x = Book.positive(s, "spot"),
         offset = s.optDouble("realized", 0) - s.optDouble("costs", 0);
@@ -87,6 +116,25 @@ final class Scenario {
       if (b != null)
         out.append(String.format(java.util.Locale.US, " / %+.2f", roll + pnl(b, y, v, d, skew)));
       out.append("\n");
+    }
+    JSONObject levels = s.optJSONObject("structure");
+    if (levels != null) {
+      for (String k : new String[] {"putWall", "callWall"})
+        if (levels.has(k)) {
+          double wall = levels.getDouble(k), y = wall * (k.equals("putWall") ? .99 : 1.01);
+          out.append(
+              String.format(
+                  java.util.Locale.US,
+                  "%s %.0f breach 1%% • IV +20%%   %+.2f",
+                  k,
+                  wall,
+                  offset - fee * a.length() + pnl(a, y, iv * 1.2, days * .75, skew)));
+          if (b != null)
+            out.append(
+                String.format(
+                    java.util.Locale.US, " / %+.2f", roll + pnl(b, y, iv * 1.2, days * .75, skew)));
+          out.append("\n");
+        }
     }
     return out.toString();
   }

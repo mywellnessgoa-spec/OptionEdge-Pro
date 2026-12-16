@@ -116,6 +116,23 @@ public class EngineTest {
     reject(() -> Scenario.pnl(calls, 100, 0, 7, 0));
     System.out.println(
         "PASS bull, bear, sideways, expiry, gap, skew, volatility and combined roll comparison");
+    JSONObject chain =
+        new JSONObject()
+            .put("95", new JSONObject().put("pe", new JSONObject().put("oi", 800)))
+            .put("105", new JSONObject().put("ce", new JSONObject().put("oi", 400)));
+    JSONObject levels = Scenario.structure(chain, 100);
+    ok(
+        levels.getDouble("pcr") == 2
+            && levels.getDouble("putWall") == 95
+            && levels.getDouble("callWall") == 105);
+    ok(
+        Scenario.compare(
+                new JSONObject().put("structure", levels).put("legs", calls).put("spot", 100),
+                .2,
+                5,
+                -.1)
+            .contains("callWall"));
+    System.out.println("PASS OI structure, PCR and breach simulation");
     Mock broker = new Mock();
     JSONObject o =
         new JSONObject()
