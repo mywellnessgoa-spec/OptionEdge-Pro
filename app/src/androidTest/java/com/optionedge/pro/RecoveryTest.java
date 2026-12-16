@@ -53,12 +53,45 @@ public class RecoveryTest extends Instrumentation {
         Book.check(db.reserve("test-order", "fixture"), "Reserve failed");
         db.update("test-order", "PARTIAL", 3);
         db.pause("basket-B", true);
+        try {
+          Feed.load(
+              (path, body) -> {
+                throw new java.io.IOException("offline");
+              },
+              "2099-12-31",
+              db.list());
+          throw new AssertionError("offline accepted");
+        } catch (java.io.IOException expected) {
+          Book.check(db.read("basket-A").getLong("last") == 0, "Mutated offline");
+        }
+        java.text.SimpleDateFormat f =
+            new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm:ss", java.util.Locale.US);
+        f.setTimeZone(java.util.TimeZone.getTimeZone("Asia/Kolkata"));
         JSONObject q =
-            new JSONObject()
-                .put("expiry", "2099-12-31")
-                .put("time", now)
-                .put("spot", 25200)
-                .put("25000CE", 130);
+            Feed.load(
+                (path, body) -> {
+                  if (path.equals("optionchain")) {
+                    JSONObject contract =
+                        new JSONObject().put("security_id", 12).put("last_price", 129);
+                    return new JSONObject()
+                        .put("last_price", 25200)
+                        .put(
+                            "oc",
+                            new JSONObject()
+                                .put("25000.000000", new JSONObject().put("ce", contract)));
+                  }
+                  Book.check(
+                      path.equals("marketfeed/quote")
+                          && body.getJSONArray("NSE_FNO").getInt(0) == 12,
+                      "Quote request");
+                  JSONObject quote =
+                      new JSONObject()
+                          .put("last_price", 130)
+                          .put("last_trade_time", f.format(new java.util.Date()));
+                  return new JSONObject().put("NSE_FNO", new JSONObject().put("12", quote));
+                },
+                "2099-12-31",
+                db.list());
         db.tick(a, q, false);
         try {
           db.tick(a, q, false);

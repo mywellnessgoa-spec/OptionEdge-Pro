@@ -67,6 +67,35 @@ final class Book {
         : new ManagementRisk.Limits(loss, target);
   }
 
+  // Optional rising profit floors allow a winner to run to the final target.
+  static double floor(JSONObject plan, double peak) throws JSONException {
+    ManagementRisk.Limits l = limits(plan);
+    double result = l.activation > 0 && peak >= l.activation ? peak - l.drawdown : -l.loss;
+    if (!plan.has("locks")) return result;
+    JSONArray locks = plan.getJSONArray("locks");
+    check(locks.length() <= 12, "Too many profit locks");
+    double previous = 0, last = 0;
+    for (int i = 0; i < locks.length(); i++) {
+      JSONObject lock = locks.getJSONObject(i);
+      keys(lock, "at protect");
+      double at = positive(lock, "at"), protect = positive(lock, "protect");
+      check(
+          at > previous && at < l.target && protect > last && protect < at, "Invalid profit lock");
+      if (peak >= at) result = Math.max(result, protect);
+      previous = at;
+      last = protect;
+    }
+    return result;
+  }
+
+  static ManagementRisk.Action decision(JSONObject plan, double net, double peak, long age)
+      throws JSONException {
+    ManagementRisk.Action action = ManagementRisk.evaluate(limits(plan), net, peak, age, 15000);
+    if (action == ManagementRisk.Action.HOLD && net <= floor(plan, peak))
+      return ManagementRisk.Action.EXIT_TRAILING;
+    return action;
+  }
+
   static JSONObject approve(JSONObject request, JSONObject response, JSONObject old, long now)
       throws JSONException {
     check(
@@ -77,8 +106,9 @@ final class Book {
     check(response.toString().length() <= 24000, "V9 response exceeds 24,000 characters");
     response = new JSONObject(response.toString());
     JSONObject p = response.getJSONObject("management");
-    keys(p, "maxLoss targetProfit activation drawdown rules");
+    keys(p, "maxLoss targetProfit activation drawdown locks rules");
     ManagementRisk.Limits lim = limits(p);
+    floor(p, 0);
     check(lim.loss <= positive(request, "maxCumulativeLoss"), "Loss exceeds original cap");
     JSONObject s;
     if (old == null) {
@@ -104,6 +134,15 @@ final class Book {
               && s.getInt("step") == request.getInt("step")
               && ManagementRisk.permitsReplacement(limits(s.getJSONObject("plan")), lim),
           "Basket changed or loss widened");
+      ManagementRisk.Limits prior = limits(s.getJSONObject("plan"));
+      double peak = number(s, "peak");
+      check(
+          floor(p, peak) >= floor(s.getJSONObject("plan"), peak),
+          "Cannot reduce active profit floor");
+      if (prior.activation > 0 && peak >= prior.activation)
+        check(
+            lim.activation > 0 && lim.activation <= peak && lim.drawdown <= prior.drawdown,
+            "Cannot remove or loosen active trailing protection");
     }
     JSONArray rules = p.getJSONArray("rules");
     check(rules.length() <= 12, "Too many steps");
@@ -158,6 +197,17 @@ final class Book {
             && t >= now - 15000
             && t <= now,
         "Stale, duplicate or mismatched snapshot");
+    if (q.has("times")) {
+      JSONObject times = q.getJSONObject("times");
+      for (Iterator<String> it = times.keys(); it.hasNext(); ) {
+        String name = it.next();
+        long age = now - times.getLong(name);
+        if (age < 0 || age > 15000) {
+          q = new JSONObject(q.toString());
+          q.remove(name);
+        }
+      }
+    }
     JSONArray legs = s.getJSONArray("legs");
     double spot = positive(q, "spot");
     double mark = value(legs, q, false),
@@ -169,7 +219,7 @@ final class Book {
     if (q.has("structure")) s.put("structure", q.getJSONObject("structure"));
     s.remove("notice");
     s.put("last", t).put("spot", spot).put("net", net).put("peak", peak).put("quotes", q);
-    ManagementRisk.Action action = ManagementRisk.evaluate(limits(p), net, peak, now - t, 15000);
+    ManagementRisk.Action action = decision(p, net, peak, now - t);
     String reason = emergency ? "MANUAL" : action.name();
     JSONObject event =
         new JSONObject()
@@ -187,10 +237,13 @@ final class Book {
       double x = when.startsWith("spot") ? spot : net, level = number(rule, "level");
       if (when.endsWith("Above") ? x < level : x > level) return s;
       JSONArray next = new JSONArray(rule.getJSONArray("legs").toString());
+      for (int j = 0; j < next.length(); j++)
+        if (!q.has(key(next.getJSONObject(j))))
+          return s.put("notice", "Roll waiting for fresh replacement prices");
       double debit = value(next, q, true) - mark;
       if (debit > number(rule, "maxDebit")) return s.put("notice", "Debit cap blocked adjustment");
       double after = net - 2 * fee * next.length();
-      if (ManagementRisk.evaluate(limits(p), after, peak, 0, 15000) == ManagementRisk.Action.HOLD) {
+      if (decision(p, after, peak, 0) == ManagementRisk.Action.HOLD) {
         reason = "ROLL";
         cost += fee * next.length();
         s.put("step", i + 1).put("legs", next).put("net", after);

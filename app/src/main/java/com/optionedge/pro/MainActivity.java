@@ -254,9 +254,9 @@ public class MainActivity extends Activity {
         () -> {
           try {
             double k = n(strike), p = n(premium), q = n(qty);
-            if (!Double.isFinite(k)
-                || !Double.isFinite(p)
-                || !Double.isFinite(q)
+            if (!ManagementRisk.finite(k)
+                || !ManagementRisk.finite(p)
+                || !ManagementRisk.finite(q)
                 || k <= 0
                 || p < 0
                 || q <= 0
@@ -321,7 +321,7 @@ public class MainActivity extends Activity {
     button("Paper trade • approved plan required", () -> deployApprovedPaper());
     button(
         "Deploy live • unavailable",
-        () -> Toast.makeText(this, "Live execution engine not implemented", 1).show());
+        () -> Toast.makeText(this, "Live submission locked • sandbox only", 1).show());
     button("Validate paper exit plan", () -> validateExitPlan());
     root = sections[3];
     workspaceMonitor = new TextView(this);
@@ -330,7 +330,7 @@ public class MainActivity extends Activity {
     button("Paper trade • approved plan required", () -> deployApprovedPaper());
     button(
         "Deploy live • unavailable",
-        () -> Toast.makeText(this, "Live execution engine not implemented", 1).show());
+        () -> Toast.makeText(this, "Live submission locked • sandbox only", 1).show());
     button("Open V9 Position Manager", () -> show(7));
     label("Legacy snapshot controls");
     button("Refresh and evaluate paper plan", () -> fetch());
@@ -493,7 +493,8 @@ public class MainActivity extends Activity {
                 ArrayList<String> keys = new ArrayList<>();
                 Iterator<String> it = oc.keys();
                 while (it.hasNext()) keys.add(it.next());
-                keys.sort((a, b) -> Double.compare(Double.parseDouble(a), Double.parseDouble(b)));
+                Collections.sort(
+                    keys, (a, b) -> Double.compare(Double.parseDouble(a), Double.parseDouble(b)));
                 for (String k : keys) {
                   JSONObject o = oc.getJSONObject(k);
                   JSONObject ce = o.optJSONObject("ce"), pe = o.optJSONObject("pe");
@@ -665,7 +666,7 @@ public class MainActivity extends Activity {
         pnl += (q.getDouble("last_price") - l[1]) * l[2] * l[4];
         JSONObject g = q.optJSONObject("greeks");
         for (int i = 0; i < 4; i++) {
-          if (g == null || !g.has(names[i]) || !Double.isFinite(g.optDouble(names[i])))
+          if (g == null || !g.has(names[i]) || !ManagementRisk.finite(g.optDouble(names[i])))
             complete = false;
           else sums[i] += g.optDouble(names[i]) * l[2] * l[4];
         }
@@ -1637,13 +1638,14 @@ public class MainActivity extends Activity {
           "Analyse the NIFTY basket, cumulative results and risks. Return JSON only with snapshotId"
               + " copied exactly, rationale and management. management must contain positive"
               + " maxLoss and targetProfit (INR net), optional activation and drawdown (0 <"
-              + " drawdown < activation <= targetProfit), and rules array. Do not widen current"
-              + " loss. Each ordered one-use rule is {when,level,maxDebit,legs}. when is spotAbove,"
-              + " spotBelow, netAbove or netBelow, inclusive. maxDebit is signed INR new premium"
-              + " value minus old at market, excluding fees. legs is the entire replacement using"
-              + " strike, type CE/PE, side BUY/SELL, quantity in units, no premium. Never increase"
-              + " gross units. Use empty rules for exits only. Include no extra management"
-              + " fields.\n"
+              + " drawdown < activation <= targetProfit), optional locks array of increasing"
+              + " {at,protect} net INR levels (0 < protect < at < targetProfit), and required rules"
+              + " array. Do not widen current loss. Each ordered one-use rule is"
+              + " {when,level,maxDebit,legs}. when is spotAbove, spotBelow, netAbove or netBelow,"
+              + " inclusive. maxDebit is signed INR new premium value minus old at market,"
+              + " excluding fees. legs is the entire replacement using strike, type CE/PE, side"
+              + " BUY/SELL, quantity in units, no premium. Never increase gross units. Use empty"
+              + " rules for exits only. Include no extra management fields.\n"
               + req;
       android.content.Intent send =
           new android.content.Intent(android.content.Intent.ACTION_SEND)
@@ -1670,8 +1672,8 @@ public class MainActivity extends Activity {
               + preview.getInt("version")
               + "\nEntered premiums are simulated fills. Cost ₹"
               + preview.getDouble("fee")
-              + " per leg per fill. Uses last prices, which may be stale. Gaps may exceed limits."
-              + " No live orders.\n"
+              + " per leg per fill. Checks last trade times within 15 seconds. Illiquid legs can"
+              + " block exits. Gaps may exceed limits. No live orders.\n"
               + p.optString("rationale")
               + "\n"
               + preview.getJSONArray("legs").toString(2)
@@ -1726,8 +1728,8 @@ public class MainActivity extends Activity {
           try {
             getPreferences(0).edit().remove("armedExitPlan").apply();
             stopService(new android.content.Intent(this, Monitor.class));
-            for (JSONObject s : ledger.list())
-              if ("OPEN".equals(s.getString("status"))) ledger.pause(s.getString("id"), true);
+            fetchSequence++;
+            ledger.pauseAll();
             render();
           } catch (Exception e) {
             warn(e);
@@ -1784,6 +1786,10 @@ public class MainActivity extends Activity {
                   + p.getDouble("maxLoss")
                   + "   Target ₹"
                   + p.getDouble("targetProfit")
+                  + "\nCurrent exit floor ₹"
+                  + Book.floor(p, s.getDouble("peak"))
+                  + "  •  Original cap ₹"
+                  + s.getDouble("maxCumulativeLoss")
                   + "\nSteps "
                   + s.getInt("step")
                   + " / "
@@ -1806,6 +1812,8 @@ public class MainActivity extends Activity {
                 });
             button("Reanalyse • share current position", () -> requestPlan(s));
             button("Stress test / compare next roll", () -> lab(s));
+            if (!paused && s.has("quotes") && s.getJSONObject("quotes").has("ids"))
+              button("Dhan sandbox • rehearse entry", () -> rehearse(s));
             button(
                 "Close basket at fresh snapshot",
                 () ->
@@ -1841,12 +1849,81 @@ public class MainActivity extends Activity {
     }
   }
 
+  void rehearse(JSONObject basket) {
+    LinearLayout old = root;
+    root = new LinearLayout(this);
+    root.setOrientation(1);
+    root.setBackgroundColor(bg);
+    root.setPadding(dp(12), dp(8), dp(12), dp(8));
+    EditText account = field("Sandbox client ID", ""), secret = field("Sandbox token only", "");
+    secret.setInputType(129);
+    secret.setSaveEnabled(false);
+    LinearLayout fields = root;
+    root = old;
+    new AlertDialog.Builder(this)
+        .setTitle("Dhan sandbox • isolated test")
+        .setView(fields)
+        .setNegativeButton("Cancel", null)
+        .setPositiveButton(
+            "Preview",
+            (dialog, which) -> {
+              try {
+                String id = account.getText().toString().trim(),
+                    key = secret.getText().toString().trim();
+                Book.check(
+                    !key.isEmpty() && !key.equals(token.getText().toString().trim()),
+                    "Use a separate sandbox token");
+                JSONArray batch = Orders.batch(basket, id);
+                new AlertDialog.Builder(this)
+                    .setTitle("Sandbox orders only")
+                    .setMessage(
+                        "Rehearse this basket at entry limits. Each tap reconciles prior orders and"
+                            + " submits at most one new test order. This does not close existing"
+                            + " sandbox positions or affect paper trades.\n"
+                            + batch.toString(2))
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton(
+                        "Advance sandbox",
+                        (d, w) ->
+                            new Thread(
+                                    () -> {
+                                      try {
+                                        JSONObject current = ledger.read(basket.getString("id"));
+                                        Book.check(
+                                            !current.optBoolean("paused")
+                                                && Orders.batch(current, id)
+                                                    .toString()
+                                                    .equals(batch.toString()),
+                                            "Paused or changed basket");
+                                        String result =
+                                            Orders.progress(batch, ledger, new Orders.Dhan(key));
+                                        runOnUiThread(
+                                            () ->
+                                                new AlertDialog.Builder(this)
+                                                    .setTitle("Dhan sandbox")
+                                                    .setMessage(result)
+                                                    .setPositiveButton("Done", null)
+                                                    .show());
+                                      } catch (Exception e) {
+                                        runOnUiThread(() -> warn(e));
+                                      }
+                                    })
+                                .start())
+                    .show();
+              } catch (Exception e) {
+                warn(e);
+              }
+            })
+        .show();
+  }
+
   void closeBasket(JSONObject s) {
     String c = client.getText().toString(), t = token.getText().toString();
     new Thread(
             () -> {
               try {
-                ledger.tick(s, Feed.load(c, t, s.getString("expiry")), true);
+                ledger.tick(
+                    s, Feed.load(c, t, s.getString("expiry"), Collections.singletonList(s)), true);
                 runOnUiThread(this::render);
               } catch (Exception e) {
                 runOnUiThread(() -> warn(e));
@@ -2037,7 +2114,8 @@ public class MainActivity extends Activity {
           v -> {
             try {
               double limit = n(risk);
-              if (!Double.isFinite(limit) || limit <= 0 || legs.isEmpty()) throw new Exception();
+              if (!ManagementRisk.finite(limit) || limit <= 0 || legs.isEmpty())
+                throw new Exception();
               request.put("maxCumulativeLoss", limit);
               getPreferences(0).edit().putString("lastAiRequest", request.toString()).apply();
               android.content.Intent send =
@@ -2067,7 +2145,7 @@ public class MainActivity extends Activity {
               v -> {
                 try {
                   double limit = n(risk);
-                  if (!Double.isFinite(limit) || limit <= 0 || legs.isEmpty())
+                  if (!ManagementRisk.finite(limit) || limit <= 0 || legs.isEmpty())
                     throw new Exception();
                   request.put("maxCumulativeLoss", limit);
                   getPreferences(0).edit().putString("lastAiRequest", request.toString()).apply();
@@ -2099,7 +2177,7 @@ public class MainActivity extends Activity {
   void scenarioMatrix() {
     try {
       double x = n(spot);
-      if (!Double.isFinite(x) || x <= 0 || legs.isEmpty()) throw new Exception();
+      if (!ManagementRisk.finite(x) || x <= 0 || legs.isEmpty()) throw new Exception();
       StringBuilder b = new StringBuilder("Expiry P&L before costs\n");
       for (int m : new int[] {-1000, -500, -300, -100, 0, 100, 300, 500, 1000})
         b.append(String.format(Locale.US, "%+d pts   INR %.2f\n", m, payoff(Math.max(0, x + m))));
@@ -2125,7 +2203,7 @@ public class MainActivity extends Activity {
             (d, w) -> {
               try {
                 double x = n(e);
-                if (!Double.isFinite(x) || x < 0) throw new Exception();
+                if (!ManagementRisk.finite(x) || x < 0) throw new Exception();
                 new AlertDialog.Builder(this)
                     .setMessage(
                         String.format(Locale.US, "Expiry P&L: INR %.2f (before costs)", payoff(x)))

@@ -1,0 +1,61 @@
+# OptionEdge Pro V9
+
+This Android build supports NIFTY paper baskets. It has no enabled production order route. A separate Dhan sandbox screen can rehearse entry orders. Use this build for evaluation.
+
+## Install and connect
+
+1. Install the signed debug APK from the matching GitHub Actions run on Android 6 or newer. A signing-key mismatch can prevent an in-place upgrade. Uninstalling clears local data, including baskets. Use a separate device or profile if needed.
+2. In **Home → Dhan connection settings**, enter the client ID and token for Dhan market data. Return via Home. Load expiries, select a future date and fetch the option chain. The quote endpoints require data entitlements. Session credentials are held in memory. Never share them with an AI service.
+3. In **Analysis**, inspect the chain, PCR, max pain and payoff tools. Tap a quote to populate the editor. Verify expiry, side, price and units before adding a leg. Model and manual calculations work without a connection.
+
+## Builder
+
+- Use **Build** for templates or individual legs. Quantity is contract units. Tap a row to edit, hold it to remove. Save named portfolios under Drafts on Home.
+- In **Payoff**, drag across the graph for expiry and theoretical P&L. Use the scenario comparison to vary time, IV and skew. It uses European Black–Scholes, a flat 6.5% rate and a linear IV skew. With chain data, the strongest put OI at or below spot and call OI at or above spot define two breach scenarios. These are stress assumptions.
+- **AI Plan** has a separate advisory export for comprehensive analysis. PDF, Markdown and plain text reports are for reading. For automatic management, use **Export V9 management request** with the desired original maximum loss and per-leg cost. Check the basket and any financial information before sharing. The operating system opens a share sheet. No AI account connection runs in the background.
+- Paste the returned JSON in **Manager → Import V9 plan** or upload a JSON file and tap **Review uploaded JSON**. Review every leg, rule and amount. Approval starts a paper basket at the exported premiums, which can be hypothetical. The device rejects unmatched, expired or already applied requests. Requests last 30 minutes. A new request for an existing basket supersedes its previous outstanding request.
+
+## Example response
+
+Use the actual snapshot ID, risk limits and quantities from the exported request. These illustrative numbers are not trade recommendations.
+
+```json
+{
+  "snapshotId": "copy-from-request",
+  "rationale": "Example of an exit-only paper plan",
+  "management": {
+    "maxLoss": 1000,
+    "targetProfit": 1800,
+    "activation": 800,
+    "drawdown": 350,
+    "locks": [{"at": 1000, "protect": 750}],
+    "rules": []
+  }
+}
+```
+
+For a conditional roll, a rules entry has this form.
+
+```json
+{"when":"spotBelow","level":24500,"maxDebit":500,"legs":[{"strike":24500,"type":"PE","side":"BUY","quantity":1}]}
+```
+
+Rules are ordered. The next rule alone is eligible on a snapshot. Triggers are inclusive and support spotAbove, spotBelow, netAbove and netBelow. Each rule describes the entire same-expiry replacement. A roll closes all old legs and opens all new legs in one simulated operation. Gross units cannot exceed original units. The debit is the new signed premium value minus the old signed value, before costs. Missing replacement marks or a debit above the cap defer the roll. Costs that would trip an exit cause a full exit instead.
+
+## Manager and recovery
+
+- Start Dhan monitoring and grant notifications. The foreground service rotates among expiries, waiting six seconds after each request cycle. Each cycle uses an option chain and full quotes for current and next legs. It rejects requests older than 15 seconds and missing, future or older-than-15-second option trades. The underlying spot comes from the chain. An illiquid contract, rate limit or connection failure may prevent any exit. Check the last update and skipped count. The phone clock must be accurate.
+- Net P&L includes gross realized P&L across rolls plus open P&L minus paid and estimated closing costs. Peak net P&L begins at zero. Loss, target and trailing exits take precedence over adjustments. Once activated, the trailing floor rises with peak less drawdown. Each reached lock adds a minimum floor. Gaps can exceed limits. No guaranteed profit or recovery.
+- **Stress test / compare next roll** compares holding with a hypothetical immediate roll using the latest stored prices, independent of trigger eligibility. **Reanalyse** shares current legs, costs, history, limits and marked results. Replacement retains prior P&L, original risk cap and fills. It cannot widen the current loss, loosen active trailing protection or lower the current exit floor. Review historical approvals under **Plan versions & fills**.
+- Pause an individual basket or use **Emergency stop** to stop monitoring, pause all open baskets and disarm legacy rules. Stopping via notification only stops polling. Neither cancels broker orders. An explicit manual paper close still requires fresh quotes. A paused basket needs Resume. After a process restart, review recovered SQLite records, reconnect and start monitoring again. Android can terminate foreground services and limits background data sync on newer versions.
+- Legacy single-position tools have separate storage, manual snapshots and before-cost P&L. They do not control V9 baskets.
+
+## Broker verification
+
+Production positions, orders and funds are read only. For an open, unpaused V9 basket with quotes, **Dhan sandbox** accepts separate Dhan Cloud sandbox credentials. Review the entry limits before advancing. Buy legs precede sell legs. Each advance checks correlation ID and reconciles prior fills before submitting at most one new sandbox leg. Use the same sandbox account throughout. Reopen the same control to reconcile. Unknown acknowledgements, partial fills or conflicting orders block further submission. Review those states in Dhan Cloud. Reservations survive restarts. Sandbox rehearsals are independent of paper exits and rolls. Never enter a production token on this screen.
+
+## Scope and verification
+
+Run `bash tests/run.sh` with JDK 17 and curl. The workflow builds the app and instrumentation APK with Gradle 8.9 and SDK 35. It exercises mocked data, two baskets, force-stop recovery and navigation on an API 35 emulator. Screenshots use test records.
+
+Remaining verification includes authenticated Dhan sessions, real sandbox order lifecycle, actual exchange hours, endurance under device power restrictions and additional Android versions. Production execution remains locked. Simulated last-trade fills omit bid/ask slippage, queue depth, variable taxes, lot-size enforcement, exercise, settlement and automatic expiry handling. Close before expiry. The local database has no cloud backup. Use paper monitoring only while supervised.

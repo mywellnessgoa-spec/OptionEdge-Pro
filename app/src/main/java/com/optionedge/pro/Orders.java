@@ -71,39 +71,108 @@ final class Orders {
     return state;
   }
 
+  // One immutable sandbox rehearsal per basket position, independent of plan version.
+  static JSONArray batch(JSONObject basket, String client) throws Exception {
+    Book.check(
+        "OPEN".equals(basket.getString("status")) && !client.trim().isEmpty(),
+        "Check sandbox client and open basket");
+    JSONArray legs = basket.getJSONArray("legs"), orders = new JSONArray();
+    JSONObject ids = basket.getJSONObject("quotes").getJSONObject("ids");
+    for (String side : new String[] {"BUY", "SELL"})
+      for (int i = 0; i < legs.length(); i++) {
+        JSONObject leg = legs.getJSONObject(i);
+        if (!side.equals(leg.getString("side"))) continue;
+        String seed =
+            client
+                + "-"
+                + basket.getString("id")
+                + "-"
+                + basket.getJSONArray("events").length()
+                + "-"
+                + i;
+        String id =
+            UUID.nameUUIDFromBytes(seed.getBytes("UTF-8"))
+                .toString()
+                .replace("-", "")
+                .substring(0, 30);
+        orders.put(
+            new JSONObject()
+                .put("dhanClientId", client)
+                .put("correlationId", id)
+                .put("transactionType", side)
+                .put("exchangeSegment", "NSE_FNO")
+                .put("productType", "INTRADAY")
+                .put("orderType", "LIMIT")
+                .put("validity", "DAY")
+                .put("securityId", Long.toString(ids.getLong(Book.key(leg))))
+                .put("quantity", Math.abs(Book.units(leg)))
+                .put("price", Book.positive(leg, "premium"))
+                .put("triggerPrice", 0));
+      }
+    return orders;
+  }
+
+  static String progress(JSONArray batch, Journal journal, Broker broker) throws Exception {
+    for (int i = 0; i < batch.length(); i++) {
+      String state = advance(batch.getJSONObject(i), journal, broker);
+      if (!"FILLED".equals(state)) return "Leg " + (i + 1) + " / " + batch.length() + " • " + state;
+    }
+    return "All " + batch.length() + " fills reconciled";
+  }
+
+  interface Transport {
+    JSONObject call(String path, JSONObject body) throws Exception;
+  }
+
   static final class Dhan implements Broker {
-    final String token;
+    final Transport transport;
 
     Dhan(String token) {
-      this.token = token;
+      this(new Sandbox(token));
+    }
+
+    Dhan(Transport t) {
+      transport = t;
     }
 
     JSONObject call(String path, JSONObject body) throws Exception {
-      HttpURLConnection h =
-          (HttpURLConnection) new URL("https://api.dhan.co/v2/" + path).openConnection();
-      try {
-        h.setConnectTimeout(5000);
-        h.setReadTimeout(8000);
-        h.setInstanceFollowRedirects(false);
-        h.setRequestProperty("access-token", token);
-        h.setRequestProperty("Content-Type", "application/json");
-        if (body != null) {
-          byte[] bytes = body.toString().getBytes("UTF-8");
-          h.setRequestMethod("POST");
-          h.setDoOutput(true);
-          h.setFixedLengthStreamingMode(bytes.length);
-          try (OutputStream os = h.getOutputStream()) {
-            os.write(bytes);
+      return transport.call(path, body);
+    }
+
+    private static final class Sandbox implements Transport {
+      final String token;
+
+      Sandbox(String token) {
+        this.token = token;
+      }
+
+      public JSONObject call(String path, JSONObject body) throws Exception {
+        HttpURLConnection h =
+            (HttpURLConnection) new URL("https://sandbox.dhan.co/v2/" + path).openConnection();
+        try {
+          h.setConnectTimeout(5000);
+          h.setReadTimeout(8000);
+          h.setInstanceFollowRedirects(false);
+          h.setRequestProperty("access-token", token);
+          h.setRequestProperty("Content-Type", "application/json");
+          if (body != null) {
+            byte[] bytes = body.toString().getBytes("UTF-8");
+            h.setRequestMethod("POST");
+            h.setDoOutput(true);
+            h.setFixedLengthStreamingMode(bytes.length);
+            try (OutputStream os = h.getOutputStream()) {
+              os.write(bytes);
+            }
           }
+          int status = h.getResponseCode();
+          if (status == 404 && path.startsWith("orders/external/")) return null;
+          if (status < 200 || status >= 300) throw new IOException("Broker HTTP " + status);
+          try (Scanner sc = new Scanner(h.getInputStream(), "UTF-8")) {
+            return new JSONObject(sc.useDelimiter("\\A").next());
+          }
+        } finally {
+          h.disconnect();
         }
-        int status = h.getResponseCode();
-        if (status == 404 && path.startsWith("orders/external/")) return null;
-        if (status < 200 || status >= 300) throw new IOException("Broker HTTP " + status);
-        try (Scanner sc = new Scanner(h.getInputStream(), "UTF-8")) {
-          return new JSONObject(sc.useDelimiter("\\A").next());
-        }
-      } finally {
-        h.disconnect();
       }
     }
 
@@ -132,7 +201,7 @@ final class Orders {
     }
 
     public String place(JSONObject o) throws Exception {
-      throw new SecurityException("Unverified broker submission disabled");
+      return call("orders", o).getString("orderId");
     }
   }
 }

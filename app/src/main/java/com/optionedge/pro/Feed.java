@@ -6,11 +6,100 @@ import java.util.*;
 import org.json.*;
 
 final class Feed {
-  static JSONObject load(String client, String token, String expiry) throws Exception {
+  static JSONObject load(String client, String token, String expiry, List<JSONObject> baskets)
+      throws Exception {
     Book.check(!client.trim().isEmpty() && !token.trim().isEmpty(), "Connect Dhan first");
+    return load((path, payload) -> post(client, token, path, payload), expiry, baskets);
+  }
+
+  interface Source {
+    JSONObject get(String path, JSONObject request) throws Exception;
+  }
+
+  static JSONObject load(Source source, String expiry, List<JSONObject> baskets) throws Exception {
     long start = System.currentTimeMillis();
+    JSONObject data =
+        source.get(
+            "optionchain",
+            new JSONObject()
+                .put("UnderlyingScrip", 13)
+                .put("UnderlyingSeg", "IDX_I")
+                .put("Expiry", expiry));
+    JSONObject chain = data.getJSONObject("oc"), out = parse(data, expiry, start);
+    Set<String> needed = new HashSet<>();
+    for (JSONObject s : baskets) {
+      add(needed, s.getJSONArray("legs"));
+      JSONArray rules = s.getJSONObject("plan").getJSONArray("rules");
+      int index = s.getInt("step");
+      if (index < rules.length()) add(needed, rules.getJSONObject(index).getJSONArray("legs"));
+    }
+    JSONObject ids = new JSONObject();
+    JSONArray securities = new JSONArray();
+    for (Iterator<String> i = chain.keys(); i.hasNext(); ) {
+      String k = i.next();
+      double strike = Double.parseDouble(k);
+      if (strike != Math.rint(strike)) continue;
+      for (String type : new String[] {"ce", "pe"}) {
+        String key = (long) strike + type.toUpperCase(Locale.US);
+        if (!needed.contains(key)) continue;
+        JSONObject opt = chain.getJSONObject(k).optJSONObject(type);
+        if (opt == null) continue;
+        long id = opt.optLong("security_id", 0);
+        if (id > 0) {
+          ids.put(key, id);
+          securities.put(id);
+        }
+      }
+    }
+    Book.check(
+        securities.length() > 0 && securities.length() <= 1000,
+        "No matching contracts or too many quotes");
+    JSONObject rows =
+        source
+            .get("marketfeed/quote", new JSONObject().put("NSE_FNO", securities))
+            .getJSONObject("NSE_FNO");
+    return verified(out, ids, rows, System.currentTimeMillis());
+  }
+
+  static void add(Set<String> keys, JSONArray legs) throws JSONException {
+    for (int j = 0; j < legs.length(); j++) keys.add(Book.key(legs.getJSONObject(j)));
+  }
+
+  static JSONObject verified(JSONObject source, JSONObject ids, JSONObject rows, long now)
+      throws Exception {
+    JSONObject out =
+        new JSONObject()
+            .put("time", source.getLong("time"))
+            .put("spot", source.getDouble("spot"))
+            .put("expiry", source.getString("expiry"))
+            .put("structure", source.getJSONObject("structure"))
+            .put("ids", ids);
+    JSONObject times = new JSONObject();
+    java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.US);
+    f.setTimeZone(TimeZone.getTimeZone("Asia/Kolkata"));
+    f.setLenient(false);
+    for (Iterator<String> it = ids.keys(); it.hasNext(); ) {
+      String key = it.next();
+      JSONObject row = rows.optJSONObject(Long.toString(ids.getLong(key)));
+      if (row == null) continue;
+      String raw = row.optString("last_trade_time", "");
+      Date when = f.parse(raw, new java.text.ParsePosition(0));
+      if (when == null
+          || !raw.equals(f.format(when))
+          || when.getTime() > now
+          || now - when.getTime() > 15000) continue;
+      if (row.opt("last_price") instanceof Number && row.optDouble("last_price") > 0) {
+        out.put(key, row.getDouble("last_price"));
+        times.put(key, when.getTime());
+      }
+    }
+    return out.put("times", times);
+  }
+
+  static JSONObject post(String client, String token, String path, JSONObject payload)
+      throws Exception {
     HttpURLConnection h =
-        (HttpURLConnection) new URL("https://api.dhan.co/v2/optionchain").openConnection();
+        (HttpURLConnection) new URL("https://api.dhan.co/v2/" + path).openConnection();
     try {
       h.setRequestMethod("POST");
       h.setDoOutput(true);
@@ -21,19 +110,12 @@ final class Feed {
       h.setRequestProperty("access-token", token);
       h.setRequestProperty("Content-Type", "application/json");
       try (OutputStream out = h.getOutputStream()) {
-        out.write(
-            new JSONObject()
-                .put("UnderlyingScrip", 13)
-                .put("UnderlyingSeg", "IDX_I")
-                .put("Expiry", expiry)
-                .toString()
-                .getBytes("UTF-8"));
+        out.write(payload.toString().getBytes("UTF-8"));
       }
       int code = h.getResponseCode();
       if (code != 200) throw new IOException("Dhan HTTP " + code);
       try (Scanner sc = new Scanner(h.getInputStream(), "UTF-8")) {
-        return parse(
-            new JSONObject(sc.useDelimiter("\\A").next()).getJSONObject("data"), expiry, start);
+        return new JSONObject(sc.useDelimiter("\\A").next()).getJSONObject("data");
       }
     } finally {
       h.disconnect();

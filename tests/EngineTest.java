@@ -133,6 +133,75 @@ public class EngineTest {
                 -.1)
             .contains("callWall"));
     System.out.println("PASS OI structure, PCR and breach simulation");
+    JSONObject ladder =
+        new JSONObject()
+            .put("maxLoss", 60)
+            .put("targetProfit", 200)
+            .put(
+                "locks",
+                new JSONArray()
+                    .put(new JSONObject().put("at", 50).put("protect", 30))
+                    .put(new JSONObject().put("at", 100).put("protect", 85)));
+    ok(Book.decision(ladder, 101, 101, 0) == ManagementRisk.Action.HOLD);
+    ok(Book.decision(ladder, 85, 101, 0) == ManagementRisk.Action.EXIT_TRAILING);
+    ok(Book.decision(ladder, 90, 101, 0) == ManagementRisk.Action.HOLD);
+    ok(Book.floor(ladder, 60) == 30);
+    ladder.getJSONArray("locks").getJSONObject(1).put("protect", 105);
+    reject(() -> Book.floor(ladder, 200));
+    System.out.println("PASS profit locks, ratchet and invalid floors");
+    long now = java.time.Instant.parse("2026-11-13T09:59:59Z").toEpochMilli();
+    JSONObject source = quote(1, 101, 99, 50).put("time", now);
+    JSONObject ids = new JSONObject().put("100CE", 42).put("100PE", 43);
+    JSONObject rows =
+        new JSONObject()
+            .put(
+                "42",
+                new JSONObject()
+                    .put("last_price", 12)
+                    .put("last_trade_time", "13/11/2026 15:29:59"))
+            .put(
+                "43",
+                new JSONObject()
+                    .put("last_price", 40)
+                    .put("last_trade_time", "13/11/2026 15:29:43"));
+    JSONObject verified = Feed.verified(source, ids, rows, now);
+    ok(verified.getDouble("100CE") == 12 && !verified.has("100PE"));
+    JSONObject current = Book.tick(a, verified, now, false);
+    ok(current.getDouble("net") == 18);
+    reject(() -> Book.tick(a, Feed.verified(source, ids, rows, now - 1000), now, false));
+    reject(() -> Book.tick(a, Feed.verified(source, ids, rows, now + 16000), now + 16000, false));
+    JSONArray batch = Orders.batch(current, "demo");
+    ok(batch.toString().equals(Orders.batch(current.put("version", 7), "demo").toString()));
+    JSONObject[] pending = {null};
+    int[] posts = {0};
+    Orders.Dhan simulated =
+        new Orders.Dhan(
+            (path, payload) -> {
+              if (path.startsWith("orders/external/")) return pending[0];
+              if ("margincalculator".equals(path)) {
+                ok(
+                    payload.getString("securityId").equals("42")
+                        && payload.getDouble("price") == 10);
+                return new JSONObject().put("totalMargin", 100);
+              }
+              if ("fundlimit".equals(path)) return new JSONObject().put("availabelBalance", 101);
+              ok("orders".equals(path));
+              posts[0]++;
+              pending[0] =
+                  new JSONObject(payload.toString())
+                      .put("orderId", "server123")
+                      .put("orderStatus", "PART_TRADED")
+                      .put("filledQty", 5);
+              return pending[0];
+            });
+    Mock journal = new Mock();
+    ok(Orders.progress(batch, journal, simulated).contains("SUBMITTED"));
+    ok(Orders.progress(batch, journal, simulated).contains("PARTIAL"));
+    pending[0].put("orderStatus", "TRADED").put("filledQty", 10);
+    ok(Orders.progress(batch, journal, simulated).contains("reconciled") && posts[0] == 1);
+    System.out.println(
+        "PASS Dhan time parsing, stale and future trade rejection, sandbox payload and"
+            + " reconciliation");
     Mock broker = new Mock();
     JSONObject o =
         new JSONObject()

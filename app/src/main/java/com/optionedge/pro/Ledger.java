@@ -91,6 +91,18 @@ final class Ledger extends SQLiteOpenHelper implements Orders.Journal {
     return s;
   }
 
+  synchronized void pauseAll() throws JSONException {
+    SQLiteDatabase db = getWritableDatabase();
+    db.beginTransaction();
+    try {
+      for (JSONObject s : list())
+        if ("OPEN".equals(s.getString("status"))) pause(s.getString("id"), true);
+      db.setTransactionSuccessful();
+    } finally {
+      db.endTransaction();
+    }
+  }
+
   synchronized void pause(String id, boolean pause) throws JSONException {
     JSONObject s = read(id);
     s.put("paused", pause).put("changed", System.currentTimeMillis());

@@ -75,7 +75,7 @@ public class Monitor extends Service {
         return;
       }
       String date = new ArrayList<>(groups.keySet()).get(rotation++ % groups.size());
-      JSONObject q = Feed.load(c, t, date);
+      JSONObject q = Feed.load(c, t, date, groups.get(date));
       int count = 0, errors = 0;
       for (JSONObject s : groups.get(date)) {
         synchronized (this) {
@@ -91,7 +91,7 @@ public class Monitor extends Service {
                       + " ₹"
                       + next.getDouble("net");
               getSystemService(NotificationManager.class)
-                  .notify(s.getString("id"), 10, notification(info).clone());
+                  .notify(s.getString("id"), 10, eventNotification(info));
             }
           } catch (Exception ex) {
             errors++;
@@ -102,6 +102,13 @@ public class Monitor extends Service {
     } catch (Exception ex) {
       report("Update failed • " + ex.getClass().getSimpleName() + " • retrying");
     }
+  }
+
+  Notification eventNotification(String text) {
+    Notification n = notification(text);
+    n.flags = (n.flags & ~Notification.FLAG_ONGOING_EVENT) | Notification.FLAG_AUTO_CANCEL;
+    n.actions = null;
+    return n;
   }
 
   synchronized void report(String text) {
