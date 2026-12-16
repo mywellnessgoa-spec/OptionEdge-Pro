@@ -123,6 +123,13 @@ public class EngineTest {
     JSONObject a = Book.approve(req, response, null, 2);
     JSONObject reviewState=new JSONObject(a.toString()).put("spot",100).put("net",12).put("last",10);
     ok(new PaperReview(reviewState,11,60).priority==0);
+    JSONObject monitored=new JSONObject(reviewState.toString()).put("metricTime",10).put("metricVersion",reviewState.getInt("version")).put("deltaChange",0.2);
+    ReviewPolicy dynamic=new ReviewPolicy(60,15,120,true,true,true,1);
+    ok(new PaperReview(monitored,11,dynamic).due==900002);
+    ok(new PaperReview(monitored,11,new ReviewPolicy(60,15,120,false,true,true,1)).due==3600002);
+    monitored.put("deltaChange",0).put("ivChange",3);
+    ok(new PaperReview(monitored,11,dynamic).due==1800002);
+    System.out.println("PASS fixed versus adaptive IV and delta timing");
     ok(new PaperReview(reviewState,3600002,60).priority==2);
     reviewState.put("spot",98.2);
     ok(new PaperReview(reviewState,11,60).priority==3);

@@ -33,7 +33,7 @@ final class Feed {
       int index = s.getInt("step");
       if (index < rules.length()) add(needed, rules.getJSONObject(index).getJSONArray("legs"));
     }
-    JSONObject ids = new JSONObject();
+    JSONObject ids = new JSONObject(), metrics=new JSONObject();
     JSONArray securities = new JSONArray();
     for (Iterator<String> i = chain.keys(); i.hasNext(); ) {
       String k = i.next();
@@ -47,6 +47,9 @@ final class Feed {
         long id = opt.optLong("security_id", 0);
         if (id > 0) {
           ids.put(key, id);
+          JSONObject greek=opt.optJSONObject("greeks");
+          if(greek!=null && greek.opt("delta") instanceof Number && opt.opt("implied_volatility") instanceof Number)
+            metrics.put(key,new JSONObject().put("delta",greek.getDouble("delta")).put("iv",opt.getDouble("implied_volatility")));
           securities.put(id);
         }
       }
@@ -58,7 +61,7 @@ final class Feed {
         source
             .get("marketfeed/quote", new JSONObject().put("NSE_FNO", securities))
             .getJSONObject("NSE_FNO");
-    return verified(out, ids, rows, System.currentTimeMillis());
+    return verified(out, ids, rows, System.currentTimeMillis()).put("contractMetrics",metrics);
   }
 
   static void add(Set<String> keys, JSONArray legs) throws JSONException {

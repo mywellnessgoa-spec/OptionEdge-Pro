@@ -14,8 +14,11 @@ final class Ledger extends SQLiteOpenHelper implements Orders.Journal {
     return instance;
   }
 
+  private final Context context;
+
   private Ledger(Context c) {
     super(c, "management.db", null, 1);
+    context = c;
   }
 
   public void onCreate(SQLiteDatabase db) {
@@ -87,6 +90,38 @@ final class Ledger extends SQLiteOpenHelper implements Orders.Journal {
   synchronized JSONObject approve(JSONObject req, JSONObject res, boolean commit)
       throws JSONException {
     JSONObject s = Book.approve(req, res, read(req.getString("id")), System.currentTimeMillis());
+    int used = 0;
+    JSONArray history = s.getJSONArray("events");
+    for (int i = 0; i < history.length(); i++)
+      if ("ROLL".equals(history.getJSONObject(i).optString("action"))) used++;
+    int planned = s.getJSONObject("plan").getJSONArray("rules").length();
+    double cap = PreferencesPanel.limit(context, "adjustments", Double.POSITIVE_INFINITY);
+    Book.check(planned == 0 || planned + used <= cap, "Adjustment limit exceeded");
+    if (s.getInt("version") == 1) {
+      List<JSONObject> states = list();
+      double loss = s.getJSONObject("plan").getDouble("maxLoss");
+      Book.check(
+          loss <= PreferencesPanel.limit(context, "basket", Double.POSITIVE_INFINITY),
+          "Basket risk limit exceeded");
+      for (JSONObject prior : states)
+        if ("OPEN".equals(prior.optString("status")))
+          loss = Book.sum(loss, prior.getJSONObject("plan").getDouble("maxLoss"));
+      Book.check(
+          loss <= PreferencesPanel.limit(context, "total", Double.POSITIVE_INFINITY),
+          "Combined loss budgets exceeded");
+      double daily = PreferencesPanel.limit(context, "daily", Double.POSITIVE_INFINITY);
+      if (ManagementRisk.finite(daily)) {
+        long now = System.currentTimeMillis();
+        for (JSONObject prior : states)
+          if ("OPEN".equals(prior.optString("status"))) {
+            long age = now - prior.optLong("last");
+            Book.check(age >= 0 && age <= 15000, "Fresh marks required for the daily entry limit");
+          }
+        Book.check(
+            PaperReview.daily(states, now) > -daily,
+            "Daily loss limit reached or incomplete marks");
+      }
+    }
     if (commit) save(s);
     return s;
   }
@@ -118,33 +153,79 @@ final class Ledger extends SQLiteOpenHelper implements Orders.Journal {
             && s.getInt("step") == prior.getInt("step"),
         "Basket changed");
     JSONObject next = Book.tick(s, q, System.currentTimeMillis(), close);
-    if(s.optLong("last")>0 && PaperReview.day(s.getLong("last"))!=PaperReview.day(next.getLong("last")))
-      next.put("dailyMarks",PaperArchive.marks(s));
+    try {
+      PaperArchive.record(s, next);
+      ReviewPolicy.observe(next, q);
+      if (s.optLong("last") > 0
+          && PaperReview.day(s.getLong("last")) != PaperReview.day(next.getLong("last")))
+        next.put("dailyMarks", PaperArchive.marks(s));
+      if (next.getJSONArray("events").length() > s.getJSONArray("events").length()) {
+        JSONObject action =
+            next.getJSONArray("events").getJSONObject(s.getJSONArray("events").length());
+        action
+            .put("contractMetrics", q.optJSONObject("contractMetrics"))
+            .put("structure", q.optJSONObject("structure"));
+      }
+      if ("OPEN".equals(next.getString("status"))) {
+        PaperReview review =
+            new PaperReview(next, System.currentTimeMillis(), LocalSession.policy(context));
+        String code = next.getInt("version") + "-" + review.priority;
+        if (review.priority > 0 && !code.equals(s.optString("reviewCode"))) {
+          JSONArray history = next.optJSONArray("reviewHistory");
+          if (history == null) history = new JSONArray();
+          if (history.length() >= 200) history.remove(0);
+          history.put(
+              new JSONObject()
+                  .put("time", next.getLong("last"))
+                  .put("reason", review.reason)
+                  .put("version", next.getInt("version")));
+          next.put("reviewHistory", history);
+        }
+        next.put("reviewCode", code);
+      }
+    } catch (JSONException | RuntimeException unavailable) {
+      next.put("statisticsIncomplete", true);
+    }
     save(next);
     return next;
   }
 
-  synchronized void restore(JSONArray rows)throws JSONException {
-    SQLiteDatabase db=getWritableDatabase();
+  synchronized void restore(JSONArray rows) throws JSONException {
+    SQLiteDatabase db = getWritableDatabase();
     db.beginTransaction();
-    try{
-      Book.check(list().isEmpty(),"Restore requires an empty paper ledger");
-      for(int i=0;i<rows.length();i++){
-        JSONObject state=rows.getJSONObject(i);
-        String id=state.getString("id");
-        Book.check(id.length()>=6 && read(id)==null,"Invalid or duplicate basket");
-        Book.check(Arrays.asList("OPEN","MANUAL","EXIT_LOSS","EXIT_TARGET","EXIT_TRAILING","EXIT_COST_GUARD").contains(state.getString("status")),"Invalid status");
-        Book.check(state.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length<1000000,"Basket too large");
-        state.getJSONArray("events");state.getJSONArray("legs");state.getJSONObject("plan");
-        PaperReview.approved(state,state.getInt("version"));
-        if("OPEN".equals(state.getString("status"))){
-          state.put("paused",true).put("changed",System.currentTimeMillis());
-          new PaperReview(state,System.currentTimeMillis(),60);
+    try {
+      Book.check(list().isEmpty(), "Restore requires an empty paper ledger");
+      for (int i = 0; i < rows.length(); i++) {
+        JSONObject state = rows.getJSONObject(i);
+        String id = state.getString("id");
+        Book.check(id.length() >= 6 && read(id) == null, "Invalid or duplicate basket");
+        Book.check(
+            Arrays.asList(
+                    "OPEN",
+                    "MANUAL",
+                    "EXIT_LOSS",
+                    "EXIT_TARGET",
+                    "EXIT_TRAILING",
+                    "EXIT_COST_GUARD")
+                .contains(state.getString("status")),
+            "Invalid status");
+        Book.check(
+            state.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length < 1000000,
+            "Basket too large");
+        state.getJSONArray("events");
+        state.getJSONArray("legs");
+        state.getJSONObject("plan");
+        PaperReview.approved(state, state.getInt("version"));
+        if ("OPEN".equals(state.getString("status"))) {
+          state.put("paused", true).put("changed", System.currentTimeMillis());
+          new PaperReview(state, System.currentTimeMillis(), 60);
         }
         save(state);
       }
       PaperArchive.days(list());
       db.setTransactionSuccessful();
-    }finally{db.endTransaction();}
+    } finally {
+      db.endTransaction();
+    }
   }
 }

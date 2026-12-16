@@ -80,7 +80,7 @@ final class OptionsHome extends LinearLayout {
   private TextView text(LinearLayout p,String s,int size,int color,boolean bold) {
     TextView t=new TextView(a);
     t.setText(s);
-    t.setTextColor(color);
+    t.setTextColor(color==SUB && a.getSharedPreferences("reviews",0).getBoolean("contrast",false)?WHITE:color);
     t.setTextSize(size);
     if(bold)t.setTypeface(Typeface.DEFAULT_BOLD);
     t.setPadding(0,d(3),0,d(3));
@@ -185,37 +185,26 @@ final class OptionsHome extends LinearLayout {
     tick();
   }
 
-  private int interval(){
-    return a.getSharedPreferences("reviews",0).getInt("minutes",60);
-  }
   private void settings(){
-    new android.app.AlertDialog.Builder(a).setTitle("Home settings")
-        .setItems(new String[]{"Dhan connection","Review interval · "+interval()+" min","Notification preferences","Manual inputs","Data storage & backup","P&L calendar"},
-            (dlg,i)->{
-              if(i==0)a.show(3);
-              if(i==4)Performance.menu(a);
-              if(i==5)new Performance(a).show();
-              if(i==1)chooseInterval();
-              if(i==2){
-                android.content.SharedPreferences prefs=a.getSharedPreferences("reviews",0);
-                new android.app.AlertDialog.Builder(a).setTitle("Review notifications")
-                    .setMessage("Android reminders run during Dhan monitoring. Home alerts stay visible even when reminders are off.")
-                    .setPositiveButton("Enable",(x,y)->{
-                      prefs.edit().putBoolean("notify",true).apply();
-                      if(android.os.Build.VERSION.SDK_INT>=33)
-                        a.requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},9);
-                    }).setNegativeButton("Disable",(x,y)->prefs.edit().putBoolean("notify",false).apply()).show();
-              }
-              if(i==3)((ScrollView)getParent().getParent()).smoothScrollTo(0,getHeight());
-            }).show();
-  }
-  private void chooseInterval(){
-    int[] options={15,30,60,90,120};
-    new android.app.AlertDialog.Builder(a).setTitle("Normal interval · all paper baskets")
-        .setItems(new String[]{"15 minutes","30 minutes","60 minutes","90 minutes","120 minutes"},(dlg,i)->{
-          a.getSharedPreferences("reviews",0).edit().putInt("minutes",options[i]).apply();
-          lastPositions="";tick();
-        }).show();
+    ReviewPolicy policy=LocalSession.policy(a);
+    new android.app.AlertDialog.Builder(a).setTitle("OptionEdge settings")
+      .setItems(new String[]{"Dhan market data","Broker connections","Paper risk & capital",
+       (policy.adaptive?"Adaptive":"Fixed")+" reviews · "+policy.minutes+" min","Notifications",
+       "AI strategy preferences","Performance & trades","Data storage & backup","Display & privacy","Manual inputs"},(dlg,i)->{
+        PreferencesPanel panel=new PreferencesPanel(a);
+        switch(i){
+          case 0:a.show(3);break;
+          case 1:BrokerPanel.show(a);break;
+          case 2:panel.risk();break;
+          case 3:panel.reviews();break;
+          case 4:panel.notifications();break;
+          case 5:a.show(4);a.analysis.select(true);top(4);break;
+          case 6:new Performance(a).show();break;
+          case 7:Performance.menu(a);break;
+          case 8:panel.appearance();break;
+          case 9:((ScrollView)getParent().getParent()).smoothScrollTo(0,getHeight());break;
+        }
+      }).show();
   }
   private String clock(long t){
     return format(PaperReview.day(t)==PaperReview.day(System.currentTimeMillis())?"HH:mm 'IST'":"dd MMM HH:mm 'IST'").format(new Date(t));
@@ -266,6 +255,7 @@ final class OptionsHome extends LinearLayout {
     text(head,num(net,"₹%+,.2f")+(open?"  ▴":"  ▾"),15,net>=0?GREEN:net<0?RED:SUB,true).setGravity(Gravity.END);
     text(box,subtitle(item)+(item.stale?"   •   No fresh mark":""),12,item.priority>0?AMBER:SUB,false);
     box.setFocusable(true);
+    if(a.getSharedPreferences("reviews",0).getBoolean("compact",false))box.setPadding(d(6),0,d(6),0);
     box.setOnClickListener(v->{expanded=open?"":item.id;lastPositions="";tick();});
     if(open){
       line(box);
@@ -295,7 +285,7 @@ final class OptionsHome extends LinearLayout {
     if(a.ledger==null)return;
     try{
       List<JSONObject> all=a.ledger.list();
-      List<PaperReview> reviews=PaperReview.open(all,now,interval());
+      List<PaperReview> reviews=PaperReview.open(all,now,LocalSession.policy(a));
       double daily=PaperReview.daily(all,now);
       StringBuilder signature=new StringBuilder().append(daily);
       boolean incomplete=false;
@@ -337,6 +327,18 @@ final class OptionsHome extends LinearLayout {
       text(values,""+reviews.size(),21,WHITE,true);
       if(incomplete || !ManagementRisk.finite(daily))
         text(positions,ManagementRisk.finite(daily)?"Last recorded marks · stale":"Daily marks incomplete",12,AMBER,false);
+      String month=PaperArchive.iso(PaperReview.day(now)).substring(0,7);
+      int days=0,wins=0;double total=0;boolean missing=false;
+      for(Map.Entry<Long,PaperArchive.Day> entry:PaperArchive.days(all).entrySet()){
+        if(!PaperArchive.iso(entry.getKey()).startsWith(month))continue;
+        PaperArchive.Day day=entry.getValue();
+        if(day.incomplete){missing=true;continue;}
+        days++;total=Book.sum(total,day.net);if(day.net>0)wins++;
+      }
+      if(days>0&&!missing){
+        TextView stats=text(positions,"Month   "+PaperArchive.money(total)+"     ·     Winning days   "+Math.round(wins*100.0/days)+"%",13,SUB,false);
+        stats.setOnClickListener(v->{Performance p=new Performance(a);p.tab=1;p.show();});
+      }
       if(first==null)text(positions,"No open paper strategies",14,SUB,false);
       for(PaperReview r:reviews)card(r,expanded==null?urgent && r==first:r.id.equals(expanded));
     }catch(Exception e){

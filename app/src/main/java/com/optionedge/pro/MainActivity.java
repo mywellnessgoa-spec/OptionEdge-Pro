@@ -10,6 +10,10 @@ import java.util.*;
 import org.json.*;
 
 public class MainActivity extends Activity {
+  final Map<Integer,String> brokerChecks=new HashMap<>();
+  TextView appStatus;
+  Performance pendingReport;
+  java.io.File copyFile;
   LinearLayout root, shell, tabs, pages;
   LinearLayout[] screens = new LinearLayout[8];
   Button[] nav = new Button[8];
@@ -23,8 +27,15 @@ public class MainActivity extends Activity {
     return (int) (n * getResources().getDisplayMetrics().density + .5f);
   }
 
+  void updateHeader(){
+    long now=System.currentTimeMillis();
+    String data=Monitor.retrying?"Retrying":Monitor.verified(now,chainExpiry)?"Live quotes":chainFetched>0&&now>=chainFetched&&now-chainFetched<=15000?"Snapshot":Monitor.running?"Waiting":"Offline";
+    appStatus.setText("Paper  ·  Dhan "+data+"  ·  Local "+(!Monitor.running?"off":Monitor.skipped?"skipped":Monitor.heartbeat==0?"starting":now-Monitor.heartbeat>30000?"delayed":"on"));
+  }
+
   void show(int i) {
     active = i;
+    if(appStatus!=null)updateHeader();
     shell.getChildAt(0).setVisibility(i==0 ? View.GONE : View.VISIBLE);
     status.setVisibility(i==0 || i==4 ? View.GONE : View.VISIBLE);
     for (int j = 0; j < 8; j++) {
@@ -147,6 +158,7 @@ public class MainActivity extends Activity {
     brand.setTypeface(null, android.graphics.Typeface.BOLD);
     brand.setPadding(dp(16), dp(12), dp(16), dp(8));
     shell.addView(brand);
+    appStatus=brand;brand.setTextSize(14);brand.setOnClickListener(v->BrokerPanel.show(this));
     status = new TextView(this);
     status.setText("NIFTY  /  Manual mode");
     status.setTextColor(ink);
@@ -196,6 +208,7 @@ public class MainActivity extends Activity {
     client.setSaveEnabled(false);
     label("Save this session encrypted on this device. Monitoring resumes on app launch until you stop it or Dhan rejects access. Android can interrupt background work.");
     button("Connect & start local monitoring",this::connect);
+    button("Broker accounts · read only",()->BrokerPanel.show(this));
     button("Stop and forget session",()->{
       LocalSession.prefs(this).edit().clear().apply();
       stopService(new android.content.Intent(this,Monitor.class));
@@ -341,7 +354,8 @@ public class MainActivity extends Activity {
     button("Scenario matrix", () -> scenarioMatrix());
     button("Greeks and MTM", () -> analytics());
     root = sections[2];
-    cap = field("Original maximum loss • INR", "1000");
+    String defaultLoss=getSharedPreferences("reviews",0).getString("basket","");
+    cap = field("Original maximum loss • INR", defaultLoss.isEmpty()?"1000":defaultLoss);
     fee = field("Cost per leg per fill • INR", "20");
     button("Review imported paper plan", this::deployApprovedPaper);
     button("Export V9 management request", () -> requestPlan(null));
@@ -1597,11 +1611,14 @@ public class MainActivity extends Activity {
       } else {
         req = ledger.read(basket.getString("id"));
         PaperReview review=new PaperReview(req,System.currentTimeMillis(),
-            getSharedPreferences("reviews",0).getInt("minutes",60));
+            LocalSession.policy(this));
         req.put("reviewReason",review.reason.isEmpty()?"Manual review":review.reason)
             .put("lastApproval",review.reviewed).put("nextReview",review.due)
             .put("staleMark",review.stale);
         req.remove("versions");
+        req.remove("performance");
+        req.remove("dailyMarks");
+        req.remove("reviewHistory");
         Book.check("OPEN".equals(req.getString("status")), "Basket has closed");
         // Feed constructs quotes from selected market fields only. No account/session payload.
         req.put("snapshotSource", "PAPER_LEDGER");
@@ -2013,6 +2030,8 @@ public class MainActivity extends Activity {
   final Runnable redraw =
       new Runnable() {
         public void run() {
+          LocalFiles.daily(MainActivity.this,false);
+          updateHeader();
           if (active == 0) {syncHome();home.tick();}
           if (active == 4) analysis.tick();
           if (active == 7) render();
@@ -2023,6 +2042,7 @@ public class MainActivity extends Activity {
   protected void onResume() {
     super.onResume();
     restoreSession();
+    LocalFiles.worker.execute(()->LocalFiles.prune(getApplicationContext()));
     shell.post(redraw);
   }
 
@@ -2051,6 +2071,17 @@ public class MainActivity extends Activity {
   @Override
   protected void onActivityResult(int request, int result, android.content.Intent data) {
     super.onActivityResult(request, result, data);
+    if(request==8700 || request==8701){
+      if(result==RESULT_OK && data!=null && data.getData()!=null)LocalFiles.export(this,request,data.getData());
+      return;
+    }
+    if(request>=8600 && request<=8604){
+      if(result==RESULT_OK && data!=null && data.getData()!=null){
+        if(pendingReport!=null)pendingReport.save(request-8600,data.getData());
+        else warn(new Exception("Reopen Performance and select your report again"));
+      }
+      pendingReport=null;return;
+    }
     if(request>=8500 && request<=8503 && result==RESULT_OK && data!=null && data.getData()!=null){Performance.file(this,request-8500,data.getData());return;}
     if ((request == 8101 || request == 8102) && result == RESULT_OK && data != null && data.getData() != null) {
       analysis.file(request, data.getData());

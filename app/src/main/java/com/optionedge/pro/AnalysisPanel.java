@@ -15,7 +15,7 @@ final class AnalysisPanel {
   private final MainActivity a;
   private final LinearLayout data,ai,latest;
   private final TextView left,right,quote,time,aiTime;
-  private final EditText capital,loss;
+  final EditText capital,loss;
   private final Spinner horizon,style;
   private static final int CYAN=0xff30e2fc,INK=0xfff4f8ff,MUTED=0xffabc0db,NAVY=0xff031122;
   private static final String SNAP="research-request",DRAFT="research-proposal";
@@ -45,9 +45,9 @@ final class AnalysisPanel {
     text(ai,"Trading preferences",19,INK,true);
     LinearLayout fields=row(ai);
     a.root=column(fields);
-    capital=a.field("Capital • ₹",prefs.getString("ai-capital",""));
+    capital=a.field("Capital • ₹",a.getSharedPreferences("reviews",0).getString("capital",prefs.getString("ai-capital","")));
     a.root=column(fields);
-    loss=a.field("Loss limit • ₹",prefs.getString("ai-loss",""));
+    loss=a.field("Loss limit • ₹",a.getSharedPreferences("reviews",0).getString("basket",prefs.getString("ai-loss","")));
     for(EditText t:new EditText[]{capital,loss})t.setInputType(8194);
     LinearLayout choices=row(ai);
     a.root=column(choices);
@@ -318,6 +318,7 @@ final class AnalysisPanel {
     }catch(Exception e){a.warn(e);}
   }
   private void remember(String json){
+    LocalFiles.journal(a,"request",json);
     prefs.edit().putString(SNAP,json).remove(DRAFT).putString("ai-capital",capital.getText().toString())
         .putString("ai-loss",loss.getText().toString()).putInt("ai-horizon",horizon.getSelectedItemPosition())
         .putInt("ai-style",style.getSelectedItemPosition()).apply();
@@ -364,6 +365,7 @@ final class AnalysisPanel {
       JSONObject proposal=new JSONObject(raw);
       StrategyResearch.draft(request(),proposal,System.currentTimeMillis());
       prefs.edit().putString(DRAFT,proposal.toString()).apply();
+      LocalFiles.journal(a,"proposal",proposal.toString());
       latest();
     }catch(Exception e){a.warn(e);}
   }

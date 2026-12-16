@@ -93,6 +93,10 @@ public class PreviewTest {
    Assert.assertNotNull(find(a.home,"No open paper strategies"));
    JSONObject request=new JSONObject(a.getPreferences(0).getString("research-request",""));
    JSONObject draft=StrategyResearch.draft(request,proposal,System.currentTimeMillis());
+   a.getSharedPreferences("reviews",0).edit().putString("basket","1").apply();
+   try{a.ledger.approve(draft,proposal.getJSONObject("plan"),false);Assert.fail();}
+   catch(IllegalArgumentException expected){Assert.assertEquals("Basket risk limit exceeded",expected.getMessage());}
+   a.getSharedPreferences("reviews",0).edit().remove("basket").apply();
    for(int i=0;i<2;i++){
      JSONObject r=new JSONObject(draft.toString()).put("id","basket-"+i)
          .put("strategyName",i==0?"Iron Condor":"Bull Call Spread");
@@ -123,7 +127,18 @@ public class PreviewTest {
    calendar.draw(new Canvas(preview));
    save(preview,"Calendar");
    perf.move(-1);perf.move(1);
+   perf.tab=1;perf.annual=true;perf.draw();Assert.assertNotNull(find(perf.page,"1 winning   ·   0 losing   ·   0 flat"));
+   perf.tab=2;perf.draw();Assert.assertTrue(perf.shown.size()==2);
+   Assert.assertTrue(BrokerPanel.accepted(1,new JSONObject().put("status","success").put("data",new JSONObject())));
+   Assert.assertFalse(BrokerPanel.accepted(4,new JSONObject().put("status","error")));
+   Assert.assertEquals(2000000000000L,Monitor.expiryHint("x.eyJleHAiOjIwMDAwMDAwMDB9.x"));
    perf.dialog.dismiss();
+   a.getSharedPreferences("local_session",0).edit().putString("data","do-not-export").apply();
+   String archive=new String(LocalFiles.pack(a,a.ledger.list()),"UTF-8");
+   Assert.assertFalse(archive.contains("do-not-export"));
+   Assert.assertEquals(2,new JSONObject(archive).getJSONArray("baskets").length());
+   Assert.assertEquals(0,LocalFiles.bucket(37800000L));
+   Assert.assertEquals(-1,LocalFiles.bucket(37799999L));
    JSONArray rows=new JSONArray(a.ledger.list());
    Assert.assertTrue(PaperArchive.csv(a.ledger.list()).contains("Iron Condor"));
    try{a.ledger.restore(rows);Assert.fail();}catch(IllegalArgumentException expected){}
