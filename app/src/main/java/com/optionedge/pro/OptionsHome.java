@@ -13,7 +13,7 @@ final class OptionsHome extends LinearLayout {
       GREEN=0xff4af1af, RED=0xffff8593, LINE=0xff183451, PANEL=0xff0d2038;
   private final MainActivity a;
   private final LinearLayout market, positions;
-  private final TextView stamp;
+  private final TextView stamp,health;
   private OptionSnapshot data;
   private static final int AMBER=0xffffc24a;
   private final LinearLayout alert;
@@ -35,6 +35,8 @@ final class OptionsHome extends LinearLayout {
     LinearLayout mode=row(this);
     text(mode,"Paper mode",14,WHITE,true).setGravity(Gravity.START);
     stamp=text(mode,"",12,SUB,false);stamp.setGravity(Gravity.END);
+    health=text(this,"",13,SUB,true);
+    health.setOnClickListener(v->a.show(3));
     line(this);
     alert=column(this);
     market=column(this);
@@ -188,9 +190,11 @@ final class OptionsHome extends LinearLayout {
   }
   private void settings(){
     new android.app.AlertDialog.Builder(a).setTitle("Home settings")
-        .setItems(new String[]{"Dhan connection","Review interval · "+interval()+" min","Notification preferences","Manual inputs"},
+        .setItems(new String[]{"Dhan connection","Review interval · "+interval()+" min","Notification preferences","Manual inputs","Data storage & backup","P&L calendar"},
             (dlg,i)->{
               if(i==0)a.show(3);
+              if(i==4)Performance.menu(a);
+              if(i==5)new Performance(a).show();
               if(i==1)chooseInterval();
               if(i==2){
                 android.content.SharedPreferences prefs=a.getSharedPreferences("reviews",0);
@@ -280,6 +284,14 @@ final class OptionsHome extends LinearLayout {
     boolean stale=age<0||age>15000;
     stamp.setTextColor(stale?AMBER:SUB);
     stamp.setText(match()?(stale?"Stale · ":"Snapshot · ")+clock(data.fetched):"No snapshot");
+    long beat=Monitor.heartbeat;
+    boolean delayed=beat>0 && now-beat>30000;
+    String connection=Monitor.retrying?"Retrying":!Monitor.running && Monitor.message.startsWith("Dhan")?"Reconnect":stale?(match()?"Delayed":Monitor.running?"Connecting":"Offline"):"Fresh snapshot";
+    boolean verified=!stale && Monitor.verified(now,data.expiry);
+    if(verified)connection="Live quotes";
+    String engine=!Monitor.running?"Off":delayed?"Delayed":beat==0?"Starting":Monitor.retrying?"Retrying":Monitor.skipped?"Skipped marks":"Running";
+    health.setText("● Dhan · "+connection+"    /    Local engine · "+engine+"  ›");
+    health.setTextColor(stale||Monitor.retrying||delayed||Monitor.skipped?AMBER:verified?GREEN:SUB);
     if(a.ledger==null)return;
     try{
       List<JSONObject> all=a.ledger.list();
@@ -319,7 +331,7 @@ final class OptionsHome extends LinearLayout {
       manager.setOnClickListener(v->a.show(7));
       line(positions);
       LinearLayout labels=row(positions),values=row(positions);
-      text(labels,"Today’s P&L",13,SUB,false);
+      text(labels,"Today’s P&L  ·  Calendar ›",13,BLUE,true).setOnClickListener(v->new Performance(a).show());
       text(labels,"Open baskets",13,SUB,false);
       text(values,num(daily,"₹%+,.2f"),21,daily>0?GREEN:daily<0?RED:WHITE,true);
       text(values,""+reviews.size(),21,WHITE,true);

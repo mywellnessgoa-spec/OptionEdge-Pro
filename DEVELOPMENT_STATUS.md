@@ -47,3 +47,9 @@ Local checks produced 14 PASS groups in the standalone suite on JDK 17. Gradle a
 Home now ranks open paper baskets by review urgency, displays IST daily paper results and links to AI plan exchange and manual building. Review timing is advisory. The default interval is 60 minutes. Index quotes require Dhan access.
 
 Local verification passed for debug APK assembly, Android test APK assembly, Robolectric API 35 rendering and navigation, and all 15 fixture groups including review triggers and day rollover. Lint reported 0 errors and 50 warnings. NormalHome and ReviewHome use fixture data. Device instrumentation, background notification delivery and authenticated Dhan quotes remain unverified for this change. Live execution stays disabled.
+
+## Local monitoring, calendar and paper data
+
+The foreground service reads an opt-in Android Keystore encrypted Dhan session, requests sticky recovery and respects explicit stop. Transient failures retry. HTTP 401/403 requires reconnecting. Home distinguishes chain snapshot age from timestamp-checked monitored leg quotes. Daily paper marks are retained on rollover. CSV, JSON and password-encrypted paper basket files are available through Android document intents. Archive restore is transactional into an empty ledger with open records paused.
+
+Local Gradle debug and instrumentation assemblies passed. Robolectric API 35 passed rendering, calendar totals and navigation, restore rollback and paused restore, plus simulated offline, reconnect and access denial. All 16 JDK fixture groups passed including authenticated encryption tamper detection. Lint reported 0 errors and 54 warnings. APK signing is for debug testing. No KVM device or emulator is installed here. Android Keystore persistence, document providers, actual foreground service recovery, notifications under battery restrictions and Dhan access require device tests. No real orders were sent. No cloud service or live execution is enabled.

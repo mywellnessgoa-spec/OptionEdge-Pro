@@ -113,12 +113,51 @@ public class PreviewTest {
    a.home.tick();
    Assert.assertNotNull(find(a.home,"Spot ≤ 24,700.00"));
    renderHome(a,w,h,"ReviewHome");
+   Performance perf=new Performance(a);
+   perf.show();
+   Assert.assertNotNull(find(perf.page,"Recorded net P&L    ₹+2,450.00"));
+   View calendar=perf.dialog.getWindow().getDecorView();
+   calendar.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));
+   calendar.layout(0,0,w,h);
+   Bitmap preview=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+   calendar.draw(new Canvas(preview));
+   save(preview,"Calendar");
+   perf.move(-1);perf.move(1);
+   perf.dialog.dismiss();
+   JSONArray rows=new JSONArray(a.ledger.list());
+   Assert.assertTrue(PaperArchive.csv(a.ledger.list()).contains("Iron Condor"));
+   try{a.ledger.restore(rows);Assert.fail();}catch(IllegalArgumentException expected){}
+   a.ledger.getWritableDatabase().delete("baskets",null,null);
+   try{a.ledger.restore(new JSONArray().put(rows.get(0)).put(rows.get(0)));Assert.fail();}catch(IllegalArgumentException expected){}
+   Assert.assertTrue(a.ledger.list().isEmpty());
+   a.ledger.restore(rows);
+   Assert.assertTrue(a.ledger.read("basket-0").getBoolean("paused"));
+   Assert.assertEquals(2,a.ledger.list().size());
+   Assert.assertFalse(LocalSession.enabled(a));
    find(a.home,"✧  AI strategy").performClick();
    Assert.assertEquals(4,a.active);
    Assert.assertEquals(View.VISIBLE,((View)find(a.shell,"Trading preferences").getParent()).getVisibility());
    a.nav[0].performClick();
    find(a.home,"Build manually").performClick();
    Assert.assertEquals(1,a.active);
+   Monitor service=Robolectric.buildService(Monitor.class).create().get();
+   LocalSession.prefs(a).edit().putBoolean("monitor",true).commit();
+   Monitor.requested="";
+   Monitor.running=true;
+   service.poll((path,body)->{throw new IOException("offline");},0);
+   Assert.assertTrue(Monitor.retrying);
+   Assert.assertTrue(LocalSession.enabled(a));
+   service.poll((path,body)->{
+     if(path.endsWith("expirylist"))return new JSONObject().put("dates",new JSONArray().put("2099-02-02").put("2099-01-01"));
+     return new JSONObject().put("oc",new JSONObject()).put("last_price",24750);
+   },0);
+   Assert.assertFalse(Monitor.retrying);
+   Assert.assertEquals("2099-01-01",Monitor.latest.expiry);
+   Assert.assertFalse(Monitor.verified(System.currentTimeMillis(),"2099-01-01"));
+   service.poll((path,body)->{throw new Feed.AccessDenied();},0);
+   Assert.assertFalse(LocalSession.enabled(a));
+   Assert.assertFalse(Monitor.running);
+   Assert.assertNull(Monitor.latest);
  }
  void store(MainActivity a,JSONObject state)throws Exception{
    a.ledger.getWritableDatabase().execSQL("INSERT OR REPLACE INTO baskets(id,state) VALUES (?,?)",

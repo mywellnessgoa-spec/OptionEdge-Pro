@@ -188,11 +188,24 @@ public class MainActivity extends Activity {
     nav[4].setText("Analysis");
     nav[7].setText("Manager");
     root = screens[3];
-    heading("Connection", "Dhan API credentials • session only");
+    heading("Connection", "Dhan market data · local paper monitoring");
     client = field("Dhan client ID", "");
     token = field("Dhan access token", "");
     token.setInputType(129);
     token.setSaveEnabled(false);
+    client.setSaveEnabled(false);
+    label("Save this session encrypted on this device. Monitoring resumes on app launch until you stop it or Dhan rejects access. Android can interrupt background work.");
+    button("Connect & start local monitoring",this::connect);
+    button("Stop and forget session",()->{
+      LocalSession.prefs(this).edit().clear().apply();
+      stopService(new android.content.Intent(this,Monitor.class));
+      client.setText("");token.setText("");fetchSequence++;
+      show(0);
+    });
+    button("Battery and notification settings",()->startActivity(new android.content.Intent(
+      android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+getPackageName()))));
+    label("Allow notifications and check battery restrictions. Force-stop, power loss and Android time limits can stop monitoring. Reopen the app and check Manager.");
+    button("Back to Home",()->show(0));
     root = screens[0];
     home = new OptionsHome(this);
     root.addView(home);
@@ -204,6 +217,7 @@ public class MainActivity extends Activity {
       public void onTextChanged(CharSequence t,int i,int n,int m){}
       public void afterTextChanged(android.text.Editable t){
         fetchSequence++;
+        Monitor.requested=t.toString();
         if(active==0)home.drawMarket();
       }
     });
@@ -413,7 +427,12 @@ public class MainActivity extends Activity {
     root.addView(positionResult);
     paperView();
     refresh();
-    show(0);
+    show("com.optionedge.pro.MANAGER".equals(getIntent().getAction())?7:0);
+  }
+
+  protected void onNewIntent(android.content.Intent intent){
+    super.onNewIntent(intent);
+    if("com.optionedge.pro.MANAGER".equals(intent.getAction()))show(7);
   }
 
   double payoff(double x) {
@@ -1695,29 +1714,15 @@ public class MainActivity extends Activity {
     ledger = Ledger.get(this);
     monitoring = cell("Stopped", accent);
     root.addView(monitoring);
-    button(
-        "Start Dhan monitoring",
-        () -> {
-          try {
-            Book.check(client.length() > 0 && token.length() > 0, "Enter Dhan credentials on Home");
-            if (Build.VERSION.SDK_INT >= 33
-                && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED)
-              requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 9);
-            android.content.Intent i =
-                new android.content.Intent(this, Monitor.class)
-                    .putExtra("client", client.getText().toString())
-                    .putExtra("token", token.getText().toString());
-            if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
-            else startService(i);
-          } catch (Exception e) {
-            warn(e);
-          }
-        });
+    button("Start Dhan monitoring",()->{
+      if(client.length()==0||token.length()==0)show(3);else connect();
+    });
     button(
         "Emergency stop • pause all baskets",
         () -> {
           try {
             getPreferences(0).edit().remove("armedExitPlan").apply();
+            LocalSession.disable(this);
             stopService(new android.content.Intent(this, Monitor.class));
             fetchSequence++;
             ledger.pauseAll();
@@ -1950,10 +1955,65 @@ public class MainActivity extends Activity {
         .start();
   }
 
+  private void connect(){
+    try{
+      String c=client.getText().toString().trim(),t=token.getText().toString().trim();
+      LocalSession.save(this,c,t);
+      client.setText(c);token.setText(t);
+      if(Build.VERSION.SDK_INT>=33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=android.content.pm.PackageManager.PERMISSION_GRANTED)
+        requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},9);
+      startLocal(true);
+      show(0);
+    }catch(Exception ex){warn(ex);}
+  }
+  private void startLocal(boolean renew){
+    Monitor.requested=expiry.getText().toString();
+    android.content.Intent i=new android.content.Intent(this,Monitor.class);
+    if(renew)i.setAction("RENEW");
+    if(Build.VERSION.SDK_INT>=26)startForegroundService(i);else startService(i);
+  }
+  private void restoreSession(){
+    if(!LocalSession.enabled(this))return;
+    try{
+      JSONArray saved=LocalSession.read(this);
+      if(client.length()==0 && token.length()==0){
+        client.setText(saved.getString(0));token.setText(saved.getString(1));
+      }
+      if(!Monitor.running)startLocal(false);
+    }catch(Exception e){warn(new Exception("Cannot resume local monitoring. Reconnect Dhan."));}
+  }
+
+  private long indexRequest;
+  private void syncHome(){
+    Monitor.Quote q=Monitor.latest;
+    if(!Monitor.running || q==null || q.time<=chainFetched || !LocalSession.enabled(this))return;
+    try{
+      String current=expiry.getText().toString();
+      if(current.isEmpty() && legs.isEmpty())expiry.setText(q.expiry);
+      if(!q.expiry.equals(expiry.getText().toString()))return;
+      JSONObject oc=q.data.getJSONObject("oc");
+      OptionSnapshot snapshot=new OptionSnapshot(oc,q.data.getDouble("last_price"),q.expiry,q.time);
+      JSONObject packet=MarketResearch.market(snapshot,oc);
+      chain=oc;chainExpiry=q.expiry;chainFetched=q.time;
+      if(legs.isEmpty()&&!spot.hasFocus())spot.setText(q.data.optString("last_price"));
+      home.update(snapshot);analysis.update(snapshot,packet);
+      if(System.currentTimeMillis()-indexRequest>30000){
+        indexRequest=System.currentTimeMillis();
+        new Thread(()->{
+          try{
+            JSONArray auth=LocalSession.read(this);
+            JSONObject idx=MarketResearch.indexes((path,body)->Feed.post(auth.getString(0),auth.getString(1),path,body),System.currentTimeMillis());
+            runOnUiThread(()->{if(!isDestroyed() && Monitor.running){home.indexes(idx);analysis.indexes(idx);}});
+          }catch(Exception ignored){}
+        }).start();
+      }
+    }catch(Exception ex){status.setText("Snapshot unavailable");}
+  }
+
   final Runnable redraw =
       new Runnable() {
         public void run() {
-          if (active == 0) home.tick();
+          if (active == 0) {syncHome();home.tick();}
           if (active == 4) analysis.tick();
           if (active == 7) render();
           shell.postDelayed(this, 2000);
@@ -1962,6 +2022,7 @@ public class MainActivity extends Activity {
 
   protected void onResume() {
     super.onResume();
+    restoreSession();
     shell.post(redraw);
   }
 
@@ -1990,6 +2051,7 @@ public class MainActivity extends Activity {
   @Override
   protected void onActivityResult(int request, int result, android.content.Intent data) {
     super.onActivityResult(request, result, data);
+    if(request>=8500 && request<=8503 && result==RESULT_OK && data!=null && data.getData()!=null){Performance.file(this,request-8500,data.getData());return;}
     if ((request == 8101 || request == 8102) && result == RESULT_OK && data != null && data.getData() != null) {
       analysis.file(request, data.getData());
       return;

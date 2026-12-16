@@ -112,6 +112,15 @@ final class Feed {
     return out.put("times", times).put("depth", depth);
   }
 
+  static final class AccessDenied extends IOException {}
+  static String nearest(Source source)throws Exception{
+    JSONArray dates=source.get("optionchain/expirylist",new JSONObject().put("UnderlyingScrip",13)
+        .put("UnderlyingSeg","IDX_I")).getJSONArray("dates");
+    String first=dates.getString(0);
+    for(int i=1;i<dates.length();i++)if(dates.getString(i).compareTo(first)<0)first=dates.getString(i);
+    return first;
+  }
+
   static JSONObject post(String client, String token, String path, JSONObject payload)
       throws Exception {
     HttpURLConnection h =
@@ -129,9 +138,11 @@ final class Feed {
         out.write(payload.toString().getBytes("UTF-8"));
       }
       int code = h.getResponseCode();
+      if (code == 401 || code == 403) throw new AccessDenied();
       if (code != 200) throw new IOException("Dhan HTTP " + code);
       try (Scanner sc = new Scanner(h.getInputStream(), "UTF-8")) {
         JSONObject result = new JSONObject(sc.useDelimiter("\\A").next());
+        if(path.equals("optionchain/expirylist"))return new JSONObject().put("dates",result.getJSONArray("data"));
         return path.equals("charts/intraday") ? result : result.getJSONObject("data");
       }
     } finally {
