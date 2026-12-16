@@ -131,7 +131,8 @@ final class Feed {
       int code = h.getResponseCode();
       if (code != 200) throw new IOException("Dhan HTTP " + code);
       try (Scanner sc = new Scanner(h.getInputStream(), "UTF-8")) {
-        return new JSONObject(sc.useDelimiter("\\A").next()).getJSONObject("data");
+        JSONObject result = new JSONObject(sc.useDelimiter("\\A").next());
+        return path.equals("charts/intraday") ? result : result.getJSONObject("data");
       }
     } finally {
       h.disconnect();

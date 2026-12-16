@@ -52,6 +52,44 @@ public class EngineTest {
     ok(home.atm.k == 100 && home.straddle == 11 && home.iv == 20);
     ok(home.pcr == 1.5 && home.pain == 100 && home.support == 95 && home.resistance == 105);
     ok(home.atm.dc == 3 && Double.isNaN(home.atm.dp));
+    chainHome.getJSONObject("100").getJSONObject("ce").put("token","NEVER_SHARE")
+        .put("top_bid_price",5).put("top_ask_price",7).put("greeks",new JSONObject().put("delta",.52));
+    JSONObject research=MarketResearch.market(home,chainHome);
+    JSONObject ce=research.getJSONObject("contracts").getJSONObject("100CE");
+    ok(ce.getDouble("spread")==2 && ce.getDouble("delta")==.52 && ce.getDouble("timeValue")==5);
+    ok(!research.toString().contains("NEVER_SHARE") && research.isNull("putChange"));
+    JSONObject export=StrategyResearch.request(research,null,2000,100,1,"Weekly","AI decides",11);
+    JSONObject management=new JSONObject(java.nio.file.Files.readString(java.nio.file.Path.of("protocol/valid.json")))
+        .put("snapshotId",export.getString("snapshotId")).put("strategyId",export.getString("id"))
+        .put("requestId",export.getString("requestId")).put("createdAt",11);
+    JSONObject proposal=new JSONObject().put("name","Long call").put("expiry",home.expiry)
+        .put("reviewPolicy","After one hour").put("legs",new JSONArray().put(leg("CE"))).put("plan",management);
+    JSONObject draft=StrategyResearch.draft(new JSONObject(export.toString()),proposal,12);
+    ok(draft.getJSONArray("legs").getJSONObject(0).getDouble("premium")==6);
+    StrategyResearch.unchanged(draft,draft,100,1);
+    JSONObject edited=new JSONObject(draft.toString());
+    edited.getJSONArray("legs").getJSONObject(0).put("quantity",20);
+    reject(()->StrategyResearch.unchanged(draft,edited,100,1));
+    reject(()->StrategyResearch.draft(export,new JSONObject(proposal.toString()).put("expiry","2030-10-12"),12));
+    reject(()->StrategyResearch.draft(export,new JSONObject(proposal.toString()).put("legs",
+        new JSONArray().put(leg("CE").put("strike",999))),12));
+    reject(()->StrategyResearch.draft(export,proposal,1800012));
+    management.put("snapshotId","mismatch");
+    reject(()->StrategyResearch.draft(export,proposal,12));
+    System.out.println("PASS research export allowlist, spread, Greeks, proposal binding, premiums and edit invalidation");
+    JSONObject series=new JSONObject();
+    for(int i=0;i<22;i++){
+      series.append("timestamp",1000+i*300).append("open",100+i).append("close",101+i)
+          .append("high",101+i).append("low",100+i);
+    }
+    JSONObject tech=MarketResearch.technicals(series,5,7300000);
+    ok(tech.getDouble("close")==121 && tech.getDouble("EMA20")==111.5
+        && tech.getDouble("RSI14")==100 && Math.abs(tech.getDouble("ATR14")-1)<.00001);
+    series.getJSONArray("timestamp").put(1,1000);
+    reject(()->MarketResearch.technicals(series,5,7300000));
+    JSONObject offline=MarketResearch.context((path,body)->{throw new IOException();},7300000);
+    ok(offline.isNull("IndiaVIX") && offline.isNull("5m") && offline.isNull("15m"));
+    System.out.println("PASS completed candle cutoff, EMA, RSI, ATR, duplicate rejection and offline context");
     chainHome.getJSONObject("100").getJSONObject("ce").remove("oi");
     chainHome.getJSONObject("100").getJSONObject("pe").put("last_price",0);
     OptionSnapshot partialHome = new OptionSnapshot(chainHome,101,"2030-10-10",10);

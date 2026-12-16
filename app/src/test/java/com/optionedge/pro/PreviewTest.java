@@ -1,0 +1,100 @@
+package com.optionedge.pro;
+import android.graphics.*;
+import org.json.*;
+import android.view.*;
+import java.io.*;
+import org.junit.*;
+import org.junit.runner.RunWith;
+import org.robolectric.*;
+import org.robolectric.annotation.*;
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk=35, qualifiers="w412dp-h892dp-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+public class PreviewTest {
+ @Test public void render() throws Exception {
+   File dir=new File("build/reports/analysis");
+   Assert.assertTrue(dir.isDirectory() || dir.mkdirs());
+   MainActivity a=Robolectric.buildActivity(MainActivity.class).setup().get();
+   a.getPreferences(0).edit().putString("ai-capital","200000").putString("ai-loss","5000").apply();
+   a=Robolectric.buildActivity(MainActivity.class).setup().get();
+   String[] names={"Market","AiStrategy","InBuilder"};
+   int[] ids={4,4,4};
+   JSONObject proposal = new JSONObject();
+   int w=a.dp(412), h=a.dp(892);
+   Bitmap sheet=Bitmap.createBitmap(w*3+64,h,Bitmap.Config.ARGB_8888);
+   Canvas board=new Canvas(sheet);
+   board.drawColor(0xff435169);
+   for(int j=0;j<3;j++){
+     a.nav[ids[j]].performClick();
+     if(j==0){
+       JSONObject chain=new JSONObject();
+       for(int i=-2;i<=2;i++){
+         JSONObject row=new JSONObject();
+         for(int side:new int[]{1,-1}){
+           int oi=100000*(40-Math.abs(i-side)*8);
+           row.put(side==1?"ce":"pe",new JSONObject().put("last_price",120-i*25*side+i*i*2)
+             .put("oi",oi).put("previous_oi",oi-i*side*25000).put("implied_volatility",16.4-side));
+         }
+         chain.put(""+(24750+i*50),row);
+       }
+       java.text.SimpleDateFormat f=new java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.US);
+       f.setTimeZone(java.util.TimeZone.getTimeZone("Asia/Kolkata"));
+       String date=f.format(new java.util.Date(System.currentTimeMillis()+7L*86400000));
+       a.expiry.setText(date);
+       long now=System.currentTimeMillis();
+       OptionSnapshot snap=new OptionSnapshot(chain,24750,date,now);
+       JSONObject packet=MarketResearch.market(snap,chain);
+       a.analysis.update(snap,packet);
+       JSONObject request=StrategyResearch.request(packet,null,200000,5000,20,"Weekly","AI decides",now);
+       a.getPreferences(0).edit().putString("research-request",request.toString()).apply();
+       JSONObject plan=new JSONObject(new String(java.nio.file.Files.readAllBytes(
+           java.nio.file.Paths.get("../protocol/valid.json")),"UTF-8"));
+       plan.put("requestId",request.getString("requestId")).put("strategyId",request.getString("id"))
+         .put("snapshotId",request.getString("snapshotId")).put("createdAt",now).put("expiresAt",now+86400000L);
+       plan.getJSONObject("riskLimits").put("maxLoss",5000).put("targetProfit",1500);
+       JSONArray legs=new JSONArray();
+       for(int x:new int[]{-2,-1,1,2})legs.put(new JSONObject().put("strike",24750+x*50)
+         .put("quantity",10).put("side",Math.abs(x)==2?"BUY":"SELL").put("type",x>0?"CE":"PE"));
+       proposal.put("name","NIFTY Iron Condor").put("reviewPolicy","Review hourly").put("expiry",date)
+         .put("legs",legs).put("plan",plan);
+       Assert.assertNotNull(find(a.shell,"Near ATM"));
+     }
+     if(j==1){
+       find(a.shell,"AI Strategy").performClick();
+       Assert.assertNotNull(find(a.shell,"Trading preferences"));
+       a.analysis.accept(proposal.toString());
+       Assert.assertNotNull(find(a.shell,"NIFTY Iron Condor"));
+     }
+     if(j==2){
+       find(a.shell,"Open in Builder  →").performClick();
+       android.app.AlertDialog dialog=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+       dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick();
+       org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+       Assert.assertEquals(1,a.active);
+       Assert.assertEquals(4,a.legs.size());
+       Assert.assertEquals(78,a.legs.get(0)[1],0);
+       Assert.assertTrue(a.ledger.list().isEmpty());
+     }
+     ((android.widget.TextView)a.shell.getChildAt(0)).setText("OptionEdge PRO  •  DEMO DATA");
+     View v=a.shell;
+     v.forceLayout();
+     v.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));
+     v.layout(0,0,w,h);
+     Bitmap b=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+     v.draw(new Canvas(b));
+     board.drawBitmap(b,j*(w+32),0,null);
+     save(b,names[j]);
+   }
+   save(sheet,"AnalysisOverview");
+ }
+ android.view.View find(android.view.View v,String s){
+   if(v instanceof android.widget.TextView && ((android.widget.TextView)v).getText().toString().equals(s))return v;
+   if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++){View r=find(g.getChildAt(i),s);if(r!=null)return r;}}
+   return null;
+ }
+ void save(Bitmap b,String name)throws Exception{
+   try(FileOutputStream f=new FileOutputStream("build/reports/analysis/"+name+".png")){
+    Assert.assertTrue(b.compress(Bitmap.CompressFormat.PNG,100,f));
+   }
+ }
+}

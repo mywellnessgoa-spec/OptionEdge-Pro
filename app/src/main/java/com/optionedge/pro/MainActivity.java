@@ -15,6 +15,8 @@ public class MainActivity extends Activity {
   Button[] nav = new Button[8];
   TextView status;
   OptionsHome home;
+  AnalysisPanel analysis;
+  TextView payoffTab;
   int active = 0;
 
   int dp(int n) {
@@ -23,7 +25,7 @@ public class MainActivity extends Activity {
 
   void show(int i) {
     active = i;
-    status.setVisibility(i==0 ? View.GONE : View.VISIBLE);
+    status.setVisibility(i==0 || i==4 ? View.GONE : View.VISIBLE);
     for (int j = 0; j < 8; j++) {
       ((View) screens[j].getParent()).setVisibility(j == i ? View.VISIBLE : View.GONE);
       nav[j].setTextColor(j == i ? accent : ink);
@@ -31,7 +33,7 @@ public class MainActivity extends Activity {
     if (i == 0 && home != null) home.drawMarket();
     if (i == 2 && graph != null) refresh();
     if (i == 7 && cards != null) render();
-    if (i == 4 && chainTable != null) drawChain();
+    if (i == 4 && analysis != null) analysis.render();
     if (i == 5 && draftTable != null) drawDrafts();
   }
 
@@ -52,7 +54,7 @@ public class MainActivity extends Activity {
   EditText client, token, expiry, strike, premium, qty, spot;
   Spinner type, side;
   TextView output;
-  LinearLayout legTable, chainTable, draftTable;
+  LinearLayout legTable, draftTable;
   double chartIv = .15, chartDays = 2, chartWidth = .05, selectedSpot = Double.NaN;
   ArrayList<double[]> legs = new ArrayList<>();
   Graph graph;
@@ -227,14 +229,18 @@ public class MainActivity extends Activity {
     String[] titles = {"Build", "Payoff", "AI Plan", "Monitor"};
     for (int j = 0; j < 4; j++) {
       final int index = j;
-      Button b = new Button(this);
+      TextView b = new TextView(this);
+      b.setGravity(Gravity.CENTER);
+      b.setFocusable(true);
+      if (j == 1) payoffTab = b;
+      b.setMinWidth(0);
       b.setText(titles[j]);
       b.setPadding(0, 0, 0, 0);
       b.setTextSize(12);
       b.setSingleLine(true);
       b.setAllCaps(false);
-      b.setTextColor(ink);
-      b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(panel));
+      b.setTextColor(j==0 ? bg : ink);
+      b.setBackgroundColor(j==0 ? accent : panel);
       bar.addView(b, new LinearLayout.LayoutParams(0, dp(48), 1));
       sections[j] = new LinearLayout(this);
       sections[j].setOrientation(LinearLayout.VERTICAL);
@@ -242,8 +248,12 @@ public class MainActivity extends Activity {
       sections[j].setVisibility(j == 0 ? View.VISIBLE : View.GONE);
       b.setOnClickListener(
           v -> {
-            for (int k = 0; k < 4; k++)
+            for (int k = 0; k < 4; k++) {
               sections[k].setVisibility(k == index ? View.VISIBLE : View.GONE);
+              TextView tab = (TextView)bar.getChildAt(k);
+              tab.setTextColor(k==index ? bg : ink);
+              tab.setBackgroundColor(k==index ? accent : panel);
+            }
             if (index == 1) refresh();
             if (index == 3) updateWorkspace();
           });
@@ -317,6 +327,7 @@ public class MainActivity extends Activity {
     root = sections[2];
     cap = field("Original maximum loss • INR", "1000");
     fee = field("Cost per leg per fill • INR", "20");
+    button("Review imported paper plan", this::deployApprovedPaper);
     button("Export V9 management request", () -> requestPlan(null));
     label("External AI • advisory analysis");
     button("Share strategy with AI • complete proforma", () -> aiExchange("COMPLETE"));
@@ -365,13 +376,7 @@ public class MainActivity extends Activity {
     graph = new Graph();
     root.addView(graph, new LinearLayout.LayoutParams(-1, dp(260)));
     root = screens[4];
-    heading("Analysis", "Option chain • market intelligence");
-    button("PCR / max pain", () -> marketStats());
-    button("Risk and payoff", () -> show(2));
-    button("Refresh snapshot", () -> fetch());
-    chainTable = new LinearLayout(this);
-    chainTable.setOrientation(LinearLayout.VERTICAL);
-    root.addView(chainTable);
+    analysis = new AnalysisPanel(this);
     root = screens[5];
     heading("Draft portfolios", "Named local strategies • simulated only");
     button("Save current as new draft", () -> saveDraft());
@@ -468,12 +473,18 @@ public class MainActivity extends Activity {
   }
 
   long chainFetched;
-  long fetchSequence;
+  long fetchSequence, nextChainRequest;
 
   void fetch() {
     if (client.length()==0 || token.length()==0) { show(3); return; }
     if (expiry.length()==0) { expiries(); return; }
-    long sequence = ++fetchSequence, started = SystemClock.elapsedRealtime();
+    long started = SystemClock.elapsedRealtime();
+    if (started < nextChainRequest) {
+      Toast.makeText(this, "Wait three seconds before refreshing", Toast.LENGTH_SHORT).show();
+      return;
+    }
+    nextChainRequest = started + 3100;
+    long sequence = ++fetchSequence;
     String c = client.getText().toString(),
         t = token.getText().toString(),
         e = expiry.getText().toString();
@@ -502,39 +513,12 @@ public class MainActivity extends Activity {
                 JSONObject oc = d.getJSONObject("oc");
                 OptionSnapshot snapshot = new OptionSnapshot(oc,d.getDouble("last_price"),e,
                     System.currentTimeMillis() - (SystemClock.elapsedRealtime() - started));
-                ArrayList<String> rows = new ArrayList<>();
-                ArrayList<String> keys = new ArrayList<>();
-                Iterator<String> it = oc.keys();
-                while (it.hasNext()) keys.add(it.next());
-                Collections.sort(
-                    keys, (a, b) -> Double.compare(Double.parseDouble(a), Double.parseDouble(b)));
-                for (String k : keys) {
-                  JSONObject o = oc.getJSONObject(k);
-                  JSONObject ce = o.optJSONObject("ce"), pe = o.optJSONObject("pe");
-                  if (ce == null || pe == null) {
-                    rows.add(k + " | unavailable");
-                    continue;
-                  }
-                  rows.add(
-                      k
-                          + " | CE "
-                          + ce.optDouble("last_price")
-                          + " | PE "
-                          + pe.optDouble("last_price")
-                          + "\\nOI "
-                          + ce.optLong("oi")
-                          + " / "
-                          + pe.optLong("oi")
-                          + " | IV "
-                          + ce.optDouble("implied_volatility")
-                          + " / "
-                          + pe.optDouble("implied_volatility"));
-                }
+                JSONObject packet = MarketResearch.market(snapshot, oc);
                 runOnUiThread(
                     () -> {
                       if (sequence != fetchSequence) return;
                       chain = oc;
-                      chainFetched = System.currentTimeMillis();
+                      chainFetched = snapshot.fetched;
                       chainExpiry = e;
                       spot.setText(d.optString("last_price"));
                       status.setText(
@@ -542,7 +526,7 @@ public class MainActivity extends Activity {
                       refresh();
                       evaluatePaperExit(SystemClock.elapsedRealtime() - started);
                       home.update(snapshot);
-                      if (active == 4) drawChain();
+                      analysis.update(snapshot, packet);
                     });
               } catch (Exception ex) {
                 runOnUiThread(
@@ -1055,62 +1039,6 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "Edit fields then Add leg to replace", Toast.LENGTH_LONG).show();
           });
       legTable.addView(row);
-    }
-  }
-
-  void drawChain() {
-    chainTable.removeAllViews();
-    if (chain == null || !chainExpiry.equals(expiry.getText().toString())) {
-      chainTable.addView(cell("Load matching expiry from Home", ink));
-      return;
-    }
-    try {
-      ArrayList<Double> keys = new ArrayList<>();
-      Iterator<String> it = chain.keys();
-      while (it.hasNext()) keys.add(Double.parseDouble(it.next()));
-      Collections.sort(keys);
-      chainTable.addView(cell("CALL LTP / OI / IV     STRIKE     PUT LTP / OI / IV", accent));
-      for (double k : keys) {
-        if (Math.abs(k - n(spot)) > 1000) continue;
-        LinearLayout row = new LinearLayout(this);
-        for (int j = 0; j < 3; j++) {
-          if (j == 1) {
-            row.addView(
-                cell(String.format(Locale.US, "%.0f", k), ink),
-                new LinearLayout.LayoutParams(0, -2, 1));
-            continue;
-          }
-          final int cp = j == 0 ? 0 : 1;
-          JSONObject q;
-          try {
-            q = quote(k, cp);
-          } catch (Exception e) {
-            row.addView(cell("—", ink), new LinearLayout.LayoutParams(0, -2, 2));
-            continue;
-          }
-          TextView t =
-              cell(
-                  String.format(
-                      Locale.US,
-                      "₹%.2f\nOI %d\nIV %.1f%%",
-                      q.optDouble("last_price"),
-                      q.optLong("oi"),
-                      q.optDouble("implied_volatility")),
-                  cp == 0 ? 0xffc03939 : 0xff00875a);
-          row.addView(t, new LinearLayout.LayoutParams(0, -2, 2));
-          t.setOnClickListener(
-              v -> {
-                editing = -1;
-                type.setSelection(cp);
-                strike.setText("" + k);
-                premium.setText(q.optString("last_price"));
-                show(1);
-              });
-        }
-        chainTable.addView(row);
-      }
-    } catch (Exception e) {
-      chainTable.addView(cell(e.getMessage(), ink));
     }
   }
 
@@ -1701,6 +1629,8 @@ public class MainActivity extends Activity {
       String raw = getPreferences(0).getString(key, "");
       Book.check(!raw.isEmpty(), "Export a V9 request and import its matching response");
       JSONObject req = new JSONObject(raw);
+      if ("AI_RESEARCH_DRAFT".equals(req.optString("snapshotSource")))
+        StrategyResearch.unchanged(req, editor(), n(cap), n(fee));
       JSONObject preview = ledger.approve(req, p, false);
       String message =
           "NIFTY "
@@ -1727,6 +1657,8 @@ public class MainActivity extends Activity {
               "Approve",
               (d, w) -> {
                 try {
+                  if ("AI_RESEARCH_DRAFT".equals(req.optString("snapshotSource")))
+                    StrategyResearch.unchanged(req, editor(), n(cap), n(fee));
                   ledger.approve(req, p, true);
                   getPreferences(0).edit().remove(key).apply();
                   show(7);
@@ -2003,6 +1935,7 @@ public class MainActivity extends Activity {
       new Runnable() {
         public void run() {
           if (active == 0) home.tick();
+          if (active == 4) analysis.tick();
           if (active == 7) render();
           shell.postDelayed(this, 2000);
         }
@@ -2038,6 +1971,10 @@ public class MainActivity extends Activity {
   @Override
   protected void onActivityResult(int request, int result, android.content.Intent data) {
     super.onActivityResult(request, result, data);
+    if ((request == 8101 || request == 8102) && result == RESULT_OK && data != null && data.getData() != null) {
+      analysis.file(request, data.getData());
+      return;
+    }
     if (request != 7301 || result != RESULT_OK || data == null || data.getData() == null) return;
     importAiFile(data.getData());
   }

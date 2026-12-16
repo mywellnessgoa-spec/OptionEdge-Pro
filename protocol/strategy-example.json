@@ -1,0 +1,48 @@
+{
+  "name": "Long call example",
+  "expiry": "2030-10-10",
+  "legs": [
+    {
+      "strike": 100,
+      "type": "CE",
+      "side": "BUY",
+      "quantity": 10
+    }
+  ],
+  "reviewPolicy": "Review after one hour or on a gap",
+  "plan": {
+    "protocol": "OptionEdge/2.0",
+    "kind": "STRATEGY_MANAGEMENT",
+    "requestId": "request-1",
+    "strategyId": "first",
+    "snapshotId": "A",
+    "planId": "plan-1",
+    "version": 1,
+    "createdAt": 1,
+    "expiresAt": 1800001,
+    "objective": "Protect downside",
+    "assumptions": [
+      "Single expiry"
+    ],
+    "missingData": [
+      "Broker margin"
+    ],
+    "entryConditions": [
+      "Review premiums"
+    ],
+    "scenarios": [
+      "Gap through loss trigger"
+    ],
+    "adjustments": [],
+    "exitRules": [
+      "Apply net limits"
+    ],
+    "fallback": "PAUSE",
+    "riskLimits": {
+      "maxLoss": 60,
+      "targetProfit": 90
+    },
+    "rules": [],
+    "rationale": "Exit-only supervision"
+  }
+}

@@ -6,13 +6,25 @@ This Android build supports NIFTY paper baskets. It has no enabled production or
 
 1. Install the signed debug APK from the matching GitHub Actions run on Android 6 or newer. A signing-key mismatch can prevent an in-place upgrade. Uninstalling clears local data, including baskets. Use a separate device or profile if needed.
 2. In **Home → Connect Dhan**, enter the client ID and token for Dhan market data. Return to Home and tap Select expiry. Choosing a date requests the chain. Tap Refresh chain for another snapshot. The quote endpoints require data entitlements. Session credentials are held in memory. Never share them with an AI service.
-3. In **Analysis**, inspect the chain, PCR, max pain and payoff tools. Tap a quote to populate the editor. Verify expiry, side, price and units before adding a leg. Model and manual calculations work without a connection.
+3. In **Analysis**, inspect the chain, PCR, max pain and payoff tools. Tap a strike and choose CE or PE to populate the editor. Verify expiry, side, price and units before adding a leg. Model and manual calculations work without a connection.
 
 ## Options Home
 
 The Home dashboard uses the selected Dhan NIFTY chain. The displayed IST timestamp refers to the request. Snapshots older than 15 seconds are flagged stale. A recent snapshot cannot establish the age of every last trade. Home does not stream. Manual spot inputs affect the editor independently.
 
 ATM is the nearest listed strike, choosing the lower strike on ties. ATM IV averages the two quoted IVs. The short straddle graphic marks strike plus and minus total premium at expiry before fees. It does not estimate probabilities. The OI toggle compares current and previous OI in lakh. PCR and max pain use the whole chain. Missing OI blocks aggregate calculations. India VIX, IV rank, technical signals and market breadth are unavailable here. See Manager for full basket state.
+
+## Analysis
+
+**Market Data** uses the NIFTY snapshot from Home. Tap the expiry at the top to choose another date. Switch between five nearby strikes and the full chain. Tap a strike to compare prices, bid and ask sizes, spread, intrinsic and time value, volume and changes, OI, and available broker Greeks. The OI totals dialog shows the previous in-session snapshot for the same expiry when available. Buildup classifications are price/OI heuristics. Premiums also respond to time and volatility.
+
+**Load VIX & bars** separately requests India VIX and up to ten days of NIFTY 5-minute and 15-minute candles. Check the bar timestamps, especially outside market hours. RSI and ATR use Wilder smoothing. EMA uses a simple initial average. Opening levels cover the first 15 minutes. The range estimate uses spot × ATM IV × square root of calendar DTE / 365 with IV converted to a fraction. It is not a probability guarantee. Failed data requests leave unavailable fields. These authenticated endpoints need verification with an entitled Dhan session.
+
+**AI Strategy** takes capital and a loss limit in INR, holding period and strategy preference. Fees come from Builder → AI Plan. Refresh the chain before exporting. Review the disclosure and choose Save JSON, or Share text for smaller requests. Share only with a provider you trust. The export contains market data, your financial preferences, the request identifiers and instructions. It includes the full selected-expiry chain and up to 75 recent completed bars per loaded interval. The snapshot and draft are stored privately on the device. A new export replaces the previous research request.
+
+Import a matching response as a file or pasted JSON within 30 minutes. See the [proposal example](protocol/strategy-example.json). Example identifiers, expiry, units, times and prices are test values. The nested plan uses the existing V2 schema. The AI should omit premiums. The app reconstructs them from the saved snapshot. If the AI recommends no trade, leave the editor unchanged. The app expects a valid strategy object for import.
+
+Inspect expiry risk, entry conditions, scenarios and management before replacing the current editor with **Open in Builder**. Opening a draft sends no orders. Review in Builder → AI Plan before any paper approval. Changing the legs, premiums, expiry, fees or loss limit invalidates the saved proposal for approval. Request a fresh management plan after editing. Review intervals and narrative conditions are advisory. No scheduling service is enabled. The paper loss trigger cannot guarantee the requested loss limit. Check contract units, lot size, spreads and margin separately.
 
 ## Builder
 

@@ -23,7 +23,7 @@ Work continues on `v9-management-engine`. Do not deploy to production. No broker
 
 ## Resume
 
-1. Switch to v9-management-engine. Use JDK 17, Gradle 8.9, Android Platform 35 and Build Tools 34.0.0. Run `bash tests/run.sh` and `gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug`. The standalone suite is the JVM evidence. Gradle's unit source set is empty.
+1. Switch to v9-management-engine. Use JDK 17, Gradle 8.9, Android Platform 35 and Build Tools 34.0.0. Run `bash tests/run.sh` and `gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug`. The standalone suite exercises domain code. The Gradle unit suite runs PreviewTest using Robolectric API 35.
 2. Run the Build APK workflow on this branch. Inspect verification-reports, OptionEdge-Pro-APK and OptionEdge-Pro-Emulator. Extend RecoveryTest and tests/panels.py through import, deployment, roll, restart, replacement and exit. Keep tests on fixtures.
 3. Port V8 InstrumentMaster behind an injected data source. Bind ID, segment, expiry, lot, tick and exchange session to each leg. Gate simulated automatic entry on verified depth and liquidity. Keep hypothetical editor premiums in an isolated manual mode.
 4. Add migrations and partial-fill journal tests, daily limits and scenario ranking before extending automation. Verify official Dhan contracts and sandbox recovery independently before any live consideration.
@@ -35,3 +35,9 @@ Gradle 8.9 on Java 21 with SDK 35 assembled the debug and instrumentation APKs. 
 ## Options Home update
 
 Home now uses OptionSnapshot and OptionsHome for NIFTY chain metrics, OI comparison and a separate manual editor. The JDK 17 standalone suite reported 12 PASS groups. Gradle assembled both APKs with 0 lint errors and 47 warnings. A temporary Robolectric API 35 test rendered disconnected, fixture and OI-change states at 412 × 892 dp. No broker connection, device or exchange data was used. The app ships without demo quotes. Verify Dhan field units and timestamps with an authenticated read-only session before relying on the display. Historical IV, India VIX, technical indicators and breadth remain unavailable.
+
+## Analysis and AI drafts
+
+Analysis now supports Market Data and AI Strategy with full selected-expiry quote inspection, session comparisons and optional Dhan VIX and candle requests. StrategyResearch binds a proposal to a saved request and derives premiums locally. The nested plan uses V2 validation. Builder approval checks for changes to the proposal. Review schedules remain advisory. Historical IV rank, verified instrument lots and ticks, breadth, futures, trading events, cross-expiry surfaces and broker margin are still missing.
+
+Local checks produced 14 PASS groups in the standalone suite on JDK 17. Gradle assembled both debug APKs, ran the API 35 Robolectric PreviewTest and completed lint with 0 errors and 53 warnings. PreviewTest uses simulated data and a seeded request. It opens a four-leg proposal through the confirmation dialog and verifies an empty paper ledger. Signed debug APK verified with apksigner. Authenticated data, external file handoff, hardware and emulator behavior are unverified. Next verify Android document export/import using a real provider, compare entitled Dhan responses with the field mappings and implement instrument-master preflight before broader paper automation. Keep live locked.
