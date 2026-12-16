@@ -71,3 +71,9 @@ Renamed the visible Manager tab and related links to Position. Verified the Home
 Position now pins the local monitor and emergency stop above a scrollable daily result, basket filters and strategy cards. Review priority, freshness and risk values come from the existing paper ledger. Legs, Risk and History expand inline. Broker and journal tools remain accessible below the list.
 
 The API 35 Robolectric test opened Position from Home and navigation, expanded a card, exercised the three sections, verified pause and resume in SQLite and checked the closed filter. Inspected the 412 dp overview and scrolled risk view and the 360 dp compact layout with fixture data. Both debug APK assemblies passed. Lint reported 0 errors and 58 warnings. No physical device or authenticated broker test was run. Live execution remains disabled.
+
+## Position overview, review and detail
+
+Position combines the portfolio with a conditional amber review prompt, recent activity and a five-tab basket detail view. The P&L dial uses zero at the midpoint and separate loss and profit scales. Scenarios uses saved spot and simulated premiums for expiry estimates. No order routing or trading rule changes.
+
+The Android debug and instrumentation APKs built locally. The API 35 Robolectric test exercised review visibility, the review shortcut, basket selection, all five sections, back navigation, pause and resume, and closed-basket controls. Inspected fixture renders for the portfolio, alert and risk gauge. All 19 standalone fixture groups passed. Lint reported 0 errors and 57 warnings. No physical device, emulator instrumentation or authenticated broker test was run.

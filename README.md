@@ -73,7 +73,17 @@ Rules are ordered. The next rule alone is eligible on a snapshot. Triggers are i
 
 ## Position and recovery
 
-Open **Position** from the bottom navigation or the Paper portfolio shortcut on Home. Tap the daily paper result to open Calendar. Open lists unpaused baskets, with urgent reviews first. Paused and Closed have separate filters. Tap a basket heading to expand or collapse it. Switch between Legs, Risk and History to inspect premiums, the next trigger, plan approvals and fills. The bar spans the planned loss limit to the profit target. Its thin white tick marks zero and the dot shows cumulative basket P&L, clipped to that range. The numeric amount still shows the full result. Missing marks have no bar. Use **AI review → Share position** to share a basket with your AI. Import the returned plan, inspect the proposed rules and approve the update. Expand **Broker & journal tools** for read-only access to Dhan positions, orders and funds.
+Open **Position** from the bottom navigation or the Paper portfolio shortcut on Home. Tap today's paper P&L to open Calendar. Open lists unpaused baskets, with urgent reviews first. Paused and Closed have separate filters. The amber **Review basket** prompt opens Management for the highest-priority review. The activity list opens the relevant basket history.
+
+Tap a card to open **Risk**. The gauge shows cumulative basket P&L. Zero sits at the top, with the planned loss on the left and target on the right. The two halves use separate scales. A dot stops at the endpoint if the value goes beyond a limit. The amount shows the full value. The overview bar uses a linear scale with a white tick at zero. Missing marks do not receive a marker.
+
+- **Legs** lists contracts, sides, quantities and simulated entry premiums.
+- **Risk** shows the exit floor, drawdown, trigger and loss budget.
+- **Scenarios** estimates expiry outcomes at five price levels around the saved spot. These estimates assume unchanged legs and include realized results and estimated costs. Stress test opens the separate time and volatility model.
+- **Management** shows the approved protection rules, roll progress and review schedule. Import and approve the matching AI response here.
+- **History** lists approvals, recorded events and review reasons. **Switch basket** changes the selection. **All baskets** returns to the overview.
+
+Use **AI review → Share position** for an updated AI request. Expand **Broker & journal tools** for read-only Dhan positions, orders and funds.
 
 - Tap **Start monitoring** and grant notifications. Tap the pinned status to see the last polling result. The foreground service rotates among expiries, waiting six seconds after each request cycle. Each cycle uses an option chain and full quotes for current and next legs. It rejects requests older than 15 seconds and missing, future or older-than-15-second option trades. The underlying spot comes from the chain. An illiquid contract, rate limit or connection failure may prevent any exit. Check the last update and skipped count. The phone clock must be accurate.
 - Net P&L includes gross realized P&L across rolls plus open P&L minus paid and estimated closing costs. Peak net P&L begins at zero. Loss, target and trailing exits take precedence over adjustments. Once activated, the trailing floor rises with peak less drawdown. Each reached lock adds a minimum floor. Gaps can exceed limits. No guaranteed profit or recovery.

@@ -26,28 +26,37 @@ final class PositionPanel {
   final LinearLayout header, tools;
   private final LinearLayout content;
   private final TextView monitor;
+  private final LinearLayout fold, brand;
+  private final TextView overviewTitle, returnToList, toggle;
+  private String featured = "";
   private String expanded = "", signature = "";
   private int filter, section;
   private final String[] filters = {"Open", "Paused", "Closed"};
-  private final String[] sections = {"Legs", "Risk", "History"};
+  private final String[] sections = {"Legs", "Risk", "Scenarios", "Management", "History"};
 
   PositionPanel(MainActivity activity, LinearLayout page) {
     a = activity;
     header = new LinearLayout(a);
     header.setOrientation(LinearLayout.VERTICAL);
     header.setPadding(dp(16), dp(10), dp(16), dp(4));
+    brand = row(header);
+    label(brand, "▴  OptionEdge", 17, WHITE, true, 1);
+    action(brand, "•••", 0, CYAN, DARK, this::headerMenu).setContentDescription("Position options");
     LinearLayout title = row(header);
-    label(title, "Position", 26, WHITE, true, 1);
+    overviewTitle = label(title, "Position", 26, WHITE, true, 1);
+    returnToList = action(title, "‹  All baskets", 1, CYAN, DARK, this::back);
+    returnToList.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+    returnToList.setVisibility(View.GONE);
     TextView stop = action(title, "■  Emergency stop", 0, RED, 0xff341c2a, a::emergencyStop);
     stop.setContentDescription(
         "Emergency stop. Stop monitoring and pause all paper baskets immediately");
     monitor = label(header, "", 13, DIM, false, 0);
     monitor.setOnClickListener(v -> status());
-    monitor.setMinHeight(dp(38));
+    monitor.setMinHeight(dp(36));
     line(header);
     content = column(page);
-    LinearLayout fold = row(page);
-    TextView toggle = action(fold, "Broker & journal tools   ▾", 1, DIM, PANEL, this::toggleTools);
+    fold = row(page);
+    toggle = action(fold, "Broker & journal tools   ▾", 1, DIM, PANEL, this::toggleTools);
     tools = column(page);
     tools.setVisibility(View.GONE);
     toggle.setOnClickListener(
@@ -154,6 +163,20 @@ final class PositionPanel {
     return n > 0 ? GREEN : n < 0 ? RED : WHITE;
   }
 
+  private void headerMenu() {
+    new AlertDialog.Builder(a)
+        .setTitle("Position options")
+        .setItems(
+            new String[] {"Monitor status", "Import AI plan", "Performance", "Dhan connection"},
+            (d, i) -> {
+              if (i == 0) status();
+              if (i == 1) importPlan();
+              if (i == 2) new Performance(a).show();
+              if (i == 3) a.show(3);
+            })
+        .show();
+  }
+
   private void status() {
     AlertDialog.Builder dlg =
         new AlertDialog.Builder(a)
@@ -201,9 +224,29 @@ final class PositionPanel {
                     : Monitor.skipped
                         ? "Skipped marks"
                         : Monitor.heartbeat == 0 ? "Starting" : "Running";
+    Monitor.Quote q = Monitor.latest;
+    String feed =
+        !Monitor.running
+            ? "off"
+            : Monitor.retrying
+                ? "retrying"
+                : q == null
+                    ? "waiting"
+                    : Monitor.verified(now, q.expiry)
+                        ? "live quotes"
+                        : now < q.time || now - q.time > 15000 ? "stale" : "snapshot";
     monitor.setText(
-        "●  Paper   /   Dhan   ·   Local monitor " + state.toLowerCase(Locale.US) + "   ›");
-    monitor.setTextColor(state.equals("Running") ? GREEN : !Monitor.running ? DIM : GOLD);
+        String.format(
+            Locale.US,
+            "●  Paper   ·   Dhan %s   ·   Monitor %s   ›",
+            feed,
+            state.toLowerCase(Locale.US)));
+    monitor.setTextColor(
+        !Monitor.running
+            ? DIM
+            : state.equals("Running") && (feed.equals("snapshot") || feed.equals("live quotes"))
+                ? GREEN
+                : GOLD);
     try {
       List<JSONObject> all = a.ledger.list();
       List<PaperReview> active = PaperReview.open(all, now, LocalSession.policy(a));
@@ -221,10 +264,33 @@ final class PositionPanel {
       content.removeAllViews();
       int[] counts = {active.size() - paused, paused, all.size() - active.size()};
       double daily = PaperReview.daily(all, now);
+      featured = due > 0 ? active.get(0).id : "";
+      fold.setVisibility(View.VISIBLE);
+      brand.setVisibility(View.VISIBLE);
+      overviewTitle.setVisibility(View.VISIBLE);
+      returnToList.setVisibility(View.GONE);
+      if (!expanded.isEmpty()) {
+        tools.setVisibility(View.GONE);
+        for (JSONObject s : all)
+          if (expanded.equals(s.getString("id"))) {
+            boolean open = "OPEN".equals(s.getString("status"));
+            filter = !open ? 2 : s.optBoolean("paused") ? 1 : 0;
+            fold.setVisibility(View.GONE);
+            toggle.setText("Broker & journal tools   ▾");
+            brand.setVisibility(View.GONE);
+            overviewTitle.setVisibility(View.GONE);
+            returnToList.setVisibility(View.VISIBLE);
+            card(s, open ? new PaperReview(s, now, LocalSession.policy(a)) : null, now);
+            signature = key.toString();
+            return;
+          }
+        expanded = "";
+        fold.setVisibility(View.VISIBLE);
+      }
       LinearLayout summary = panel(0xff234762);
       summary.setBackground(
           new GradientDrawable(
-              GradientDrawable.Orientation.TL_BR, new int[] {0xff113451, 0xff0c1c31}));
+              GradientDrawable.Orientation.TL_BR, new int[] {0xff0b4983, 0xff0a1933}));
       ((GradientDrawable) summary.getBackground()).setCornerRadius(dp(17));
       LinearLayout top = row(summary);
       label(top, "Today’s paper P&L", 14, DIM, false, 1);
@@ -252,20 +318,7 @@ final class PositionPanel {
           false,
           1);
       label(meta, due + " due for review", 13, due > 0 ? GOLD : DIM, true, 0);
-      LinearLayout actions = row(content);
-      action(
-          actions,
-          Monitor.running ? "Monitor status" : "Start monitoring",
-          1,
-          DARK,
-          CYAN,
-          () -> {
-            if (Monitor.running) status();
-            else a.startMonitoring();
-          });
-      space(actions, 8);
-      action(actions, "Import AI plan", 1, CYAN, BUTTON, this::importPlan);
-      space(content, 12);
+      if (filter == 0 && due > 0) alert(active.get(0));
       LinearLayout tabs = row(content);
       tabs.setBackground(bg(PANEL, LINE, 12));
       tabs.setPadding(dp(3), dp(3), dp(3), dp(3));
@@ -320,6 +373,21 @@ final class PositionPanel {
       } else
         for (PaperReview r : active)
           if (r.state.optBoolean("paused") == (filter == 1)) card(r.state, r, now);
+      LinearLayout actions = row(content);
+      action(
+          actions,
+          Monitor.running ? "Monitor status" : "Start monitoring",
+          1,
+          DARK,
+          CYAN,
+          () -> {
+            if (Monitor.running) status();
+            else a.startMonitoring();
+          });
+      space(actions, 8);
+      action(actions, "Import AI plan", 1, CYAN, BUTTON, this::importPlan);
+      space(content, 12);
+      timeline(all);
       signature = key.toString();
     } catch (Exception e) {
       signature = "";
@@ -329,131 +397,270 @@ final class PositionPanel {
     }
   }
 
+  private void top() {
+    ((ScrollView) a.screens[7].getParent()).scrollTo(0, 0);
+  }
+
+  boolean back() {
+    if (expanded.isEmpty()) return false;
+    expanded = "";
+    redraw();
+    top();
+    return true;
+  }
+
+  private void select(String id, int tab) {
+    expanded = id;
+    section = tab;
+    redraw();
+    top();
+  }
+
+  private String name(JSONObject s) {
+    String id = s.optString("id");
+    return s.optString("strategyName", "NIFTY · " + id.substring(0, Math.min(6, id.length())));
+  }
+
+  private void chooseBasket() {
+    try {
+      List<JSONObject> all = a.ledger.list();
+      String[] names = new String[all.size()];
+      for (int i = 0; i < names.length; i++) {
+        JSONObject s = all.get(i);
+        names[i] =
+            name(s)
+                + " · "
+                + s.optString("expiry")
+                + "\n"
+                + (s.optBoolean("paused") ? "Paused" : s.optString("status"))
+                + "    "
+                + PaperArchive.money(s.optDouble("net", Double.NaN));
+      }
+      new AlertDialog.Builder(a)
+          .setTitle("Select basket")
+          .setItems(names, (d, i) -> select(all.get(i).optString("id"), 1))
+          .show();
+    } catch (Exception e) {
+      a.warn(e);
+    }
+  }
+
+  private void alert(PaperReview r) {
+    LinearLayout banner = panel(0xffa36a21);
+    banner.setBackground(bg(0xff322412, 0xffa36a21, 16));
+    LinearLayout title = row(banner);
+    label(title, "●   Review required", 17, GOLD, true, 1);
+    label(
+        title,
+        PaperArchive.money(r.state.optDouble("net", Double.NaN)),
+        16,
+        tint(r.state.optDouble("net", Double.NaN)),
+        true,
+        0);
+    label(banner, r.name + "  ·  " + r.reason, 14, WHITE, false, 0);
+    if (r.stale) label(banner, "No fresh mark", 13, GOLD, false, 0);
+    space(banner, 5);
+    action(row(banner), "Review basket  →", 1, DARK, GOLD, () -> select(r.id, 3));
+  }
+
+  private static final class Entry {
+    final String id, title, detail;
+    final long when;
+    final int color;
+
+    Entry(String id, String title, String detail, long when, int color) {
+      this.id = id;
+      this.title = title;
+      this.detail = detail;
+      this.when = when;
+      this.color = color;
+    }
+  }
+
+  private void timeline(List<JSONObject> all) throws JSONException {
+    List<Entry> entries = new ArrayList<>();
+    for (JSONObject s : all) {
+      for (String key : new String[] {"versions", "events", "reviewHistory"}) {
+        JSONArray list = s.optJSONArray(key);
+        if (list == null) continue;
+        for (int i = list.length() - 1; i >= Math.max(0, list.length() - 3); i--) {
+          JSONObject e = list.getJSONObject(i);
+          String title =
+              key.equals("versions")
+                  ? "Plan v" + (i + 1) + " approved"
+                  : key.equals("events")
+                      ? e.optString("action").replace('_', ' ')
+                      : e.optString("reason");
+          entries.add(
+              new Entry(
+                  s.getString("id"),
+                  title,
+                  name(s),
+                  e.optLong("approved", e.optLong("time")),
+                  key.equals("versions") ? GREEN : key.equals("events") ? CYAN : GOLD));
+        }
+      }
+    }
+    if (entries.isEmpty()) return;
+    Collections.sort(entries, (x, y) -> Long.compare(y.when, x.when));
+    label(content, "Recent activity", 18, WHITE, true, 0);
+    for (Entry e : entries.subList(0, Math.min(3, entries.size()))) {
+      LinearLayout item = row(content);
+      label(item, "●   " + time(e.when, "dd MMM HH:mm"), 12, e.color, false, 0);
+      space(item, 10);
+      LinearLayout words = column(item);
+      words.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+      label(words, e.title, 14, WHITE, true, 0);
+      label(words, e.detail, 13, DIM, false, 0);
+      label(item, "›", 20, DIM, false, 0);
+      item.setOnClickListener(v -> select(e.id, 4));
+      item.setFocusable(true);
+      line(content);
+    }
+    space(content, 10);
+  }
+
   private void card(JSONObject s, PaperReview review, long now) throws JSONException {
-    String id = s.getString("id"),
-        name = s.optString("strategyName", "NIFTY · " + id.substring(0, Math.min(id.length(), 6)));
+    String id = s.getString("id"), name = name(s);
     boolean open = review != null,
         paused = s.optBoolean("paused"),
-        urgent = open && review.priority > 0,
-        show = id.equals(expanded);
+        urgent = open && review.priority > 0;
     double net = s.optDouble("net", Double.NaN);
     JSONObject plan = s.getJSONObject("plan");
     double loss = plan.getDouble("maxLoss"), target = plan.getDouble("targetProfit");
-    LinearLayout box = panel(show ? CYAN : urgent ? 0xff87612b : LINE);
+    boolean focus = id.equals(expanded);
+    LinearLayout box = panel(LINE);
     LinearLayout head = column(box);
-    LinearLayout tag = row(head);
-    label(
-        tag,
-        "NIFTY   ·   " + s.getString("expiry") + "   ·   v" + s.getInt("version"),
-        12,
-        DIM,
-        false,
-        1);
-    label(tag, show ? "Hide  ▴" : "Details  ▾", 13, CYAN, true, 0)
-        .setOnClickListener(v -> head.performClick());
     LinearLayout headline = row(head);
-    label(headline, name, 18, WHITE, true, 1);
-    label(headline, PaperArchive.money(net), 17, tint(net), true, 0);
-    head.setFocusable(true);
-    head.setOnClickListener(
-        v -> {
-          expanded = show ? "" : id;
-          section = open ? 0 : 2;
-          redraw();
-        });
-    head.setContentDescription(
-        (show ? "Collapse " : "Expand ")
-            + name
-            + ", "
-            + PaperArchive.money(net)
-            + ", expiry "
-            + s.optString("expiry"));
-    String stamp = time(s.optLong("last"), "HH:mm:ss 'IST'");
-    String mark =
-        !open
-            ? s.optString("status").replace('_', ' ')
-            : s.optLong("last") == 0
-                ? "Awaiting quotes"
-                : (review.stale ? "Stale · " : "Marked · ") + stamp;
+    label(headline, name + (focus ? "  ▾" : ""), 19, WHITE, true, 1)
+        .setOnClickListener(v -> head.performClick());
+    if (focus)
+      label(headline, "Switch basket", 13, CYAN, true, 0).setOnClickListener(v -> chooseBasket());
+    if (!focus) label(headline, PaperArchive.money(net) + "   ›", 17, tint(net), true, 0);
     label(
         head,
-        s.getJSONArray("legs").length() + " legs   ·   " + mark,
-        12,
-        open && review.stale ? GOLD : DIM,
+        "NIFTY  ·  "
+            + s.getString("expiry")
+            + "  ·  "
+            + s.getJSONArray("legs").length()
+            + " legs  ·  Plan v"
+            + s.getInt("version"),
+        13,
+        DIM,
         false,
         0);
-    if (!s.optString("notice").isEmpty() && open)
+    head.setOnClickListener(
+        v -> {
+          if (focus) chooseBasket();
+          else select(id, 1);
+        });
+    head.setFocusable(true);
+    String mark =
+        !open
+            ? s.getString("status").replace('_', ' ')
+            : s.optLong("last") == 0
+                ? "Awaiting quotes"
+                : (review.stale ? "Stale  ·  " : "Marked  ·  ")
+                    + time(s.getLong("last"), "HH:mm:ss 'IST'");
+    LinearLayout status = row(head);
+    label(
+        status,
+        paused ? "Paused" : urgent ? "●  Review due" : open ? "Open" : "Closed",
+        12,
+        urgent ? GOLD : CYAN,
+        true,
+        1);
+    label(status, mark, 12, open && review.stale ? GOLD : DIM, false, 0);
+    if (!focus) box.setOnClickListener(v -> select(id, 1));
+    if (focus) {
+      box.addView(new Gauge(loss, target, net), new LinearLayout.LayoutParams(-1, dp(142)));
+    } else if (ManagementRisk.finite(net)) {
+      box.addView(new Range(loss, target, net), new LinearLayout.LayoutParams(-1, dp(16)));
+    }
+    LinearLayout scale = row(box);
+    label(scale, "−" + money(loss), 13, RED, true, 1);
+    label(scale, "+" + money(target), 13, GREEN, true, 0);
+    if (open && !s.optString("notice").isEmpty())
       label(box, s.optString("notice"), 13, GOLD, false, 0);
-    if (open) {
-      space(box, 6);
-      if (ManagementRisk.finite(net))
-        box.addView(new Range(loss, target, net), new LinearLayout.LayoutParams(-1, dp(16)));
-      LinearLayout limits = row(box);
-      label(limits, "Loss limit  " + money(loss), 12, DIM, false, 1);
-      label(limits, "Target  " + money(target), 12, DIM, false, 0);
-      if (urgent) {
-        TextView signal =
-            label(box, "Review due   ·   " + review.reason + "  ›", 13, GOLD, true, 0);
-        signal.setBackground(bg(0xff32281e, 0, 9));
-        signal.setPadding(dp(9), dp(6), dp(9), dp(6));
-        signal.setMinHeight(dp(40));
-        signal.setOnClickListener(v -> reviewMenu(s, review));
-      } else if (!paused)
-        label(
-            box,
-            "Next review   "
-                + time(
-                    review.due,
-                    PaperReview.day(now) == PaperReview.day(review.due)
-                        ? "HH:mm 'IST'"
-                        : "dd MMM HH:mm 'IST'"),
-            13,
-            DIM,
-            false,
-            0);
-      if (s.has("planExpiresAt") && now >= s.optLong("planExpiresAt") && !urgent)
-        label(box, "Plan expired · rolls paused", 13, GOLD, true, 0);
+    if (urgent && (focus || !id.equals(featured)))
+      label(box, review.reason, 13, GOLD, true, 0).setOnClickListener(v -> reviewMenu(s, review));
+    if (focus) {
       space(box, 8);
-      LinearLayout commands = row(box);
-      action(commands, "AI review", 1, CYAN, BUTTON, () -> reviewMenu(s, review));
-      space(commands, 6);
-      action(commands, "Stress test", 1, WHITE, BUTTON, () -> a.lab(s));
-      space(commands, 6);
-      action(
-          commands,
-          paused ? "Resume" : "Pause",
-          .85f,
-          paused ? GREEN : WHITE,
-          BUTTON,
-          () -> {
-            try {
-              a.ledger.pause(id, !paused);
-              filter = paused ? 0 : 1;
-              expanded = id;
-              section = 0;
-              redraw();
-            } catch (Exception e) {
-              a.warn(e);
-            }
-          });
+      for (int start : new int[] {0, 3}) {
+        LinearLayout switcher = row(box);
+        for (int i = start; i < Math.min(start + 3, sections.length); i++) {
+          int choice = i;
+          action(
+                  switcher,
+                  sections[i],
+                  1,
+                  section == i ? CYAN : DIM,
+                  section == i ? BUTTON : PANEL,
+                  () -> {
+                    section = choice;
+                    redraw();
+                  })
+              .setSelected(section == i);
+        }
+      }
+      line(box);
+      details(box, s, review, now);
     }
-    if (!show) return;
-    space(box, 10);
-    line(box);
-    LinearLayout switcher = row(box);
-    for (int i = 0; i < sections.length; i++) {
-      int choice = i;
-      action(
-          switcher,
-          sections[i],
-          1,
-          section == i ? CYAN : DIM,
-          section == i ? BUTTON : PANEL,
-          () -> {
-            section = choice;
+    if (!open) return;
+    space(box, 8);
+    LinearLayout commands = row(box);
+    action(
+        commands,
+        "AI review",
+        1,
+        focus ? DARK : CYAN,
+        focus ? CYAN : BUTTON,
+        () -> reviewMenu(s, review));
+    space(commands, 6);
+    action(commands, "Stress test", 1, WHITE, BUTTON, () -> a.lab(s));
+    space(commands, 6);
+    action(
+        commands,
+        paused ? "Resume" : "Pause",
+        .85f,
+        paused ? GREEN : WHITE,
+        BUTTON,
+        () -> {
+          try {
+            a.ledger.pause(id, !paused);
+            filter = paused ? 0 : 1;
             redraw();
-          });
+            top();
+          } catch (Exception e) {
+            a.warn(e);
+          }
+        });
+    if (focus) {
+      space(box, 6);
+      action(
+          row(box),
+          "Close paper basket",
+          1,
+          RED,
+          0xff341c2a,
+          () ->
+              new AlertDialog.Builder(a)
+                  .setTitle("Close " + name + "?")
+                  .setMessage(
+                      "Close all simulated legs at a fresh Dhan snapshot. A missing quote can"
+                          + " prevent the close.")
+                  .setNegativeButton("Cancel", null)
+                  .setPositiveButton("Close basket", (d, w) -> a.closeBasket(s))
+                  .show());
     }
+  }
+
+  private void details(LinearLayout box, JSONObject s, PaperReview review, long now)
+      throws JSONException {
+    String id = s.getString("id"), name = name(s);
+    JSONObject plan = s.getJSONObject("plan");
+    double loss = plan.getDouble("maxLoss"), net = s.optDouble("net", Double.NaN);
+    boolean open = review != null;
     if (section == 0) {
       for (int i = 0; i < s.getJSONArray("legs").length(); i++) {
         JSONObject l = s.getJSONArray("legs").getJSONObject(i);
@@ -466,22 +673,136 @@ final class PositionPanel {
       label(
           box, (open ? "Current" : "Last") + " legs · simulated entry premiums", 12, DIM, false, 0);
     } else if (section == 1) {
-      pair(box, "Peak net", money(s.getDouble("peak")), WHITE);
+      pair(box, "Peak net", money(s.getDouble("peak")), GREEN);
+      pair(box, "Drawdown", money(s.getDouble("peak") - net), RED);
+      pair(box, "Exit floor", money(Book.floor(plan, s.getDouble("peak"))), GOLD);
+      if (open) pair(box, "Next trigger", review.trigger, CYAN);
       pair(box, "Realised gross", money(s.getDouble("realized")), WHITE);
       pair(box, "Paid costs", money(s.getDouble("costs")), WHITE);
       pair(box, "Original risk cap", money(s.getDouble("maxCumulativeLoss")), WHITE);
-      pair(box, "Exit floor", money(Book.floor(plan, s.getDouble("peak"))), GOLD);
-      pair(box, "Drawdown", money(s.getDouble("peak") - net), WHITE);
+
       pair(box, "To loss limit", money(Math.max(0, loss + net)), WHITE);
       pair(
           box,
           "Adjustments",
           s.getInt("step") + " / " + plan.getJSONArray("rules").length(),
           WHITE);
-      if (open) {
-        pair(box, "Next trigger", review.trigger, CYAN);
-        label(box, ExpiryRisk.describe(s), 13, DIM, false, 0);
+
+    } else if (section == 2) {
+      if (!open) {
+        label(box, "This basket is closed. View its final fills in History.", 14, DIM, false, 0);
+        return;
       }
+      label(box, "Hold to expiry", 16, WHITE, true, 0);
+      label(box, ExpiryRisk.describe(s), 14, DIM, false, 0);
+      double spot = s.optDouble("spot", Double.NaN);
+      if (ManagementRisk.finite(spot) && spot > 0) {
+        label(box, "Expiry P&L at different NIFTY levels", 14, WHITE, true, 0);
+        JSONArray legs = s.getJSONArray("legs");
+        java.math.BigDecimal carry =
+            java.math.BigDecimal.valueOf(s.getDouble("realized"))
+                .subtract(java.math.BigDecimal.valueOf(s.getDouble("costs")))
+                .subtract(
+                    java.math.BigDecimal.valueOf(s.getDouble("fee"))
+                        .multiply(java.math.BigDecimal.valueOf(legs.length())));
+        for (int pct : new int[] {-5, -2, 0, 2, 5}) {
+          long level = Math.round(spot * (100 + pct) / 100);
+          double pnl = ExpiryRisk.payoff(legs, level, carry).doubleValue();
+          pair(
+              box,
+              String.format(Locale.US, "%+d%%   %,d", pct, level),
+              PaperArchive.money(pnl),
+              tint(pnl));
+        }
+        label(
+            box,
+            "Uses saved spot and estimated costs. Assumes no further adjustments.",
+            12,
+            DIM,
+            false,
+            0);
+      }
+    } else if (section == 3) {
+      if (!open) {
+        label(box, "Closed · automation ended", 14, DIM, true, 0);
+        return;
+      }
+      if (review.priority > 0) label(box, "Review required", 16, GOLD, true, 0);
+      pair(
+          box,
+          "Next review",
+          s.optBoolean("paused") ? "Paused" : time(review.due, "dd MMM HH:mm 'IST'"),
+          CYAN);
+      if (s.has("planExpiresAt"))
+        pair(
+            box,
+            "Plan expiry",
+            time(s.getLong("planExpiresAt"), "dd MMM HH:mm 'IST'"),
+            now >= s.getLong("planExpiresAt") ? GOLD : WHITE);
+      pair(box, "Loss limit", money(loss), RED);
+      pair(box, "Target", money(plan.getDouble("targetProfit")), GREEN);
+      pair(box, "Current floor", money(Book.floor(plan, s.getDouble("peak"))), WHITE);
+      if (plan.optDouble("activation") > 0) {
+        pair(box, "Trail starts", money(plan.optDouble("activation")), WHITE);
+        pair(box, "Trail distance", money(plan.optDouble("drawdown")), WHITE);
+      }
+      JSONArray locks = plan.optJSONArray("locks");
+      if (locks != null)
+        for (int i = 0; i < locks.length(); i++) {
+          JSONObject lock = locks.getJSONObject(i);
+          pair(
+              box,
+              "At " + money(lock.getDouble("at")),
+              "Protect " + money(lock.getDouble("protect")),
+              GREEN);
+        }
+      JSONArray rules = plan.getJSONArray("rules");
+      int step = s.getInt("step");
+      pair(box, "Rolls completed", step + " / " + rules.length(), WHITE);
+      if (step < rules.length()) {
+        pair(box, "Next trigger", review.trigger, CYAN);
+        StringBuilder sequence = new StringBuilder();
+        for (int i = 0; i < rules.length(); i++) {
+          JSONObject rule = rules.getJSONObject(i);
+          String when = rule.getString("when");
+          sequence
+              .append(i + 1)
+              .append(i < step ? " · Completed" : i == step ? " · Next" : " · Pending")
+              .append(when.startsWith("spot") ? "\nSpot " : "\nNet P&L ")
+              .append(when.endsWith("Above") ? "≥ " : "≤ ")
+              .append(rule.getDouble("level"));
+          if (rule.has("maxDebit"))
+            sequence.append("\nDebit cap ").append(money(rule.getDouble("maxDebit")));
+          JSONArray legs = rule.optJSONArray("legs");
+          if (legs != null)
+            for (int j = 0; j < legs.length(); j++) {
+              JSONObject leg = legs.getJSONObject(j);
+              sequence
+                  .append("\n")
+                  .append(leg.getString("side"))
+                  .append(" ")
+                  .append(leg.getInt("quantity"))
+                  .append(" × ")
+                  .append(Book.key(leg));
+            }
+          sequence.append("\n\n");
+        }
+        action(
+            row(box),
+            "View adjustment rules",
+            1,
+            CYAN,
+            BUTTON,
+            () ->
+                new AlertDialog.Builder(a)
+                    .setTitle("Approved sequence")
+                    .setMessage(sequence.toString().trim())
+                    .setPositiveButton("Done", null)
+                    .show());
+      }
+      action(row(box), "Import AI plan", 1, CYAN, BUTTON, this::importPlan);
+      if (!s.optBoolean("paused") && s.has("quotes") && s.getJSONObject("quotes").has("ids"))
+        action(row(box), "Dhan sandbox · rehearse entry", 1, DIM, BUTTON, () -> a.rehearse(s));
     } else {
       label(box, "Basket  " + id, 12, DIM, false, 0);
       for (String key : new String[] {"versions", "events", "reviewHistory"}) {
@@ -521,33 +842,75 @@ final class PositionPanel {
             }
           });
     }
-    if (s.has("planExpiresAt"))
-      label(
-          box,
-          "Plan expiry   " + time(s.getLong("planExpiresAt"), "dd MMM yyyy HH:mm 'IST'"),
-          12,
-          DIM,
-          false,
-          0);
-    if (open) {
-      space(box, 6);
-      if (!paused && s.has("quotes") && s.getJSONObject("quotes").has("ids"))
-        action(row(box), "Dhan sandbox · rehearse entry", 1, DIM, BUTTON, () -> a.rehearse(s));
-      action(
-          row(box),
-          "Close paper basket",
-          1,
-          RED,
-          0xff341c2a,
-          () ->
-              new AlertDialog.Builder(a)
-                  .setTitle("Close " + name + "?")
-                  .setMessage(
-                      "Close all simulated legs at a fresh Dhan snapshot. A missing quote can"
-                          + " prevent the close.")
-                  .setNegativeButton("Cancel", null)
-                  .setPositiveButton("Close basket", (d, w) -> a.closeBasket(s))
-                  .show());
+  }
+
+  private final class Gauge extends View {
+    final double loss, target, net;
+    final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final RectF arc = new RectF();
+
+    Gauge(double loss, double target, double net) {
+      super(a);
+      this.loss = loss;
+      this.target = target;
+      this.net = net;
+      setContentDescription(
+          "Net P&L "
+              + PaperArchive.money(net)
+              + ", loss threshold "
+              + money(loss)
+              + ", target "
+              + money(target));
+    }
+
+    private Shader gradient;
+
+    @Override
+    protected void onSizeChanged(int w, int h, int oldW, int oldH) {
+      float x = w / 2f, y = h - dp(10), radius = Math.max(1, Math.min(x - dp(10), y - dp(12)));
+      arc.set(x - radius, y - radius, x + radius, y + radius);
+      gradient =
+          new LinearGradient(
+              arc.left,
+              0,
+              arc.right,
+              0,
+              new int[] {RED, 0xffd99ea9, 0xff97d6c7, GREEN},
+              new float[] {0, .39f, .61f, 1},
+              Shader.TileMode.CLAMP);
+    }
+
+    @Override
+    protected void onDraw(Canvas c) {
+      float x = arc.centerX(), y = arc.centerY(), radius = arc.width() / 2;
+      pen.setStyle(Paint.Style.STROKE);
+      pen.setStrokeWidth(dp(12));
+      pen.setStrokeCap(Paint.Cap.ROUND);
+      pen.setShader(gradient);
+      c.drawArc(arc, 180, 180, false, pen);
+      pen.setShader(null);
+      pen.setStyle(Paint.Style.FILL);
+      if (ManagementRisk.finite(net)) {
+        double angle =
+            Math.PI * (1 + Math.max(-1, Math.min(1, net / (net < 0 ? loss : target)))) / 2;
+        float mx = x - radius * (float) Math.cos(angle), my = y - radius * (float) Math.sin(angle);
+        pen.setColor(DARK);
+        c.drawCircle(mx, my, dp(10), pen);
+        pen.setColor(WHITE);
+        c.drawCircle(mx, my, dp(8), pen);
+      }
+      pen.setTextAlign(Paint.Align.CENTER);
+      pen.setTypeface(Typeface.DEFAULT_BOLD);
+      pen.setColor(tint(net));
+      String amount = PaperArchive.money(net);
+      pen.setTextSize(dp(30));
+      if (pen.measureText(amount) > radius * 1.48f)
+        pen.setTextSize(dp(30) * radius * 1.48f / pen.measureText(amount));
+      c.drawText(amount, x, y - dp(28), pen);
+      pen.setColor(DIM);
+      pen.setTypeface(Typeface.DEFAULT);
+      pen.setTextSize(dp(14));
+      c.drawText("Net P&L", x, y - dp(5), pen);
     }
   }
 

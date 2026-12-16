@@ -33,6 +33,11 @@ public class MainActivity extends Activity {
     appStatus.setText("Paper  ·  Dhan "+data+"  ·  Local "+(!Monitor.running?"off":Monitor.skipped?"skipped":Monitor.heartbeat==0?"starting":now-Monitor.heartbeat>30000?"delayed":"on"));
   }
 
+  @Override public void onBackPressed(){
+    if(active==7 && positions!=null && positions.back())return;
+    super.onBackPressed();
+  }
+
   void show(int i) {
     active = i;
     if(appStatus!=null)updateHeader();
@@ -191,7 +196,7 @@ public class MainActivity extends Activity {
       nav[i].setAllCaps(false);
       nav[i].setBackgroundColor(panel);
 
-      nav[i].setOnClickListener(v -> show(index));
+      nav[i].setOnClickListener(v -> { if(index==7 && positions!=null)positions.back();show(index); });
     }
     tabs.addView(nav[0], new LinearLayout.LayoutParams(0, dp(56), 1));
     tabs.addView(nav[4], new LinearLayout.LayoutParams(0, dp(56), 1));
