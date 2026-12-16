@@ -31,3 +31,7 @@ Work continues on `v9-management-engine`. Do not deploy to production. No broker
 ## Local verification
 
 Gradle 8.9 on Java 21 with SDK 35 assembled the debug and instrumentation APKs. After replacing numeric Android constants the final build reported BUILD SUCCESSFUL in 1m 23s, 67 actionable tasks. Lint reported 0 errors and 43 warnings. The standalone engine suite reported 11 PASS lines on JDK 17 and 21. The debug APK passed apksigner verification. No release signing or physical device testing was performed.
+
+## Options Home update
+
+Home now uses OptionSnapshot and OptionsHome for NIFTY chain metrics, OI comparison and a separate manual editor. The JDK 17 standalone suite reported 12 PASS groups. Gradle assembled both APKs with 0 lint errors and 47 warnings. A temporary Robolectric API 35 test rendered disconnected, fixture and OI-change states at 412 × 892 dp. No broker connection, device or exchange data was used. The app ships without demo quotes. Verify Dhan field units and timestamps with an authenticated read-only session before relying on the display. Historical IV, India VIX, technical indicators and breadth remain unavailable.

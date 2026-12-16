@@ -5,8 +5,14 @@ This Android build supports NIFTY paper baskets. It has no enabled production or
 ## Install and connect
 
 1. Install the signed debug APK from the matching GitHub Actions run on Android 6 or newer. A signing-key mismatch can prevent an in-place upgrade. Uninstalling clears local data, including baskets. Use a separate device or profile if needed.
-2. In **Home → Dhan connection settings**, enter the client ID and token for Dhan market data. Return via Home. Load expiries, select a future date and fetch the option chain. The quote endpoints require data entitlements. Session credentials are held in memory. Never share them with an AI service.
+2. In **Home → Connect Dhan**, enter the client ID and token for Dhan market data. Return to Home and tap Select expiry. Choosing a date requests the chain. Tap Refresh chain for another snapshot. The quote endpoints require data entitlements. Session credentials are held in memory. Never share them with an AI service.
 3. In **Analysis**, inspect the chain, PCR, max pain and payoff tools. Tap a quote to populate the editor. Verify expiry, side, price and units before adding a leg. Model and manual calculations work without a connection.
+
+## Options Home
+
+The Home dashboard uses the selected Dhan NIFTY chain. The displayed IST timestamp refers to the request. Snapshots older than 15 seconds are flagged stale. A recent snapshot cannot establish the age of every last trade. Home does not stream. Manual spot inputs affect the editor independently.
+
+ATM is the nearest listed strike, choosing the lower strike on ties. ATM IV averages the two quoted IVs. The short straddle graphic marks strike plus and minus total premium at expiry before fees. It does not estimate probabilities. The OI toggle compares current and previous OI in lakh. PCR and max pain use the whole chain. Missing OI blocks aggregate calculations. India VIX, IV rank, technical signals and market breadth are unavailable here. See Manager for full basket state.
 
 ## Builder
 

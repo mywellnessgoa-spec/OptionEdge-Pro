@@ -40,6 +40,24 @@ public class EngineTest {
   }
 
   public static void main(String[] args) throws Exception {
+    JSONObject chainHome = new JSONObject();
+    for (int i = -1; i <= 1; i++) {
+      JSONObject call = new JSONObject().put("oi", 20 + 10*i).put("previous_oi", 17)
+          .put("last_price", 6 - i*2).put("implied_volatility", 18);
+      JSONObject put = new JSONObject().put("oi", 30 - 10*i)
+          .put("last_price", 5 + i*2).put("implied_volatility", 22);
+      chainHome.put(Integer.toString(100+i*5),new JSONObject().put("ce",call).put("pe",put));
+    }
+    OptionSnapshot home = new OptionSnapshot(chainHome,101,"2030-10-10",10);
+    ok(home.atm.k == 100 && home.straddle == 11 && home.iv == 20);
+    ok(home.pcr == 1.5 && home.pain == 100 && home.support == 95 && home.resistance == 105);
+    ok(home.atm.dc == 3 && Double.isNaN(home.atm.dp));
+    chainHome.getJSONObject("100").getJSONObject("ce").remove("oi");
+    chainHome.getJSONObject("100").getJSONObject("pe").put("last_price",0);
+    OptionSnapshot partialHome = new OptionSnapshot(chainHome,101,"2030-10-10",10);
+    ok(Double.isNaN(partialHome.pain) && Double.isNaN(partialHome.straddle) && Double.isNaN(partialHome.pcr));
+    reject(() -> new OptionSnapshot(new JSONObject(),101,"2030-10-10",10));
+    System.out.println("PASS Home ATM selection, premiums, IV, PCR, max pain, OI levels, OI changes and missing data");
     JSONObject req =
         new JSONObject()
             .put("id", "first")

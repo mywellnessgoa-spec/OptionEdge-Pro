@@ -14,6 +14,7 @@ public class MainActivity extends Activity {
   LinearLayout[] screens = new LinearLayout[8];
   Button[] nav = new Button[8];
   TextView status;
+  OptionsHome home;
   int active = 0;
 
   int dp(int n) {
@@ -22,10 +23,12 @@ public class MainActivity extends Activity {
 
   void show(int i) {
     active = i;
+    status.setVisibility(i==0 ? View.GONE : View.VISIBLE);
     for (int j = 0; j < 8; j++) {
       ((View) screens[j].getParent()).setVisibility(j == i ? View.VISIBLE : View.GONE);
       nav[j].setTextColor(j == i ? accent : ink);
     }
+    if (i == 0 && home != null) home.drawMarket();
     if (i == 2 && graph != null) refresh();
     if (i == 7 && cards != null) render();
     if (i == 4 && chainTable != null) drawChain();
@@ -45,7 +48,7 @@ public class MainActivity extends Activity {
   JSONObject chain;
   String chainExpiry = "";
   int editing = -1;
-  final int bg = 0xff0b1220, panel = 0xff182538, ink = 0xffe2e8f0, accent = 0xff60a5fa;
+  final int bg = 0xff030e20, panel = 0xff182538, ink = 0xffe2e8f0, accent = 0xff32dfff;
   EditText client, token, expiry, strike, premium, qty, spot;
   Spinner type, side;
   TextView output;
@@ -188,17 +191,23 @@ public class MainActivity extends Activity {
     token.setInputType(129);
     token.setSaveEnabled(false);
     root = screens[0];
-    heading("Market overview", "NIFTY index • select contract expiry");
+    home = new OptionsHome(this);
+    root.addView(home);
+    heading("Manual inputs", "Builder only • does not change market quotes");
     expiry = field("Expiry YYYY-MM-DD", "");
-    button("Dhan connection settings", () -> show(3));
-    button("Load available expiries", () -> expiries());
-    button("Fetch NIFTY option chain", () -> fetch());
-    button("Open option chain", () -> show(4));
-    button("Strategy workspace", () -> show(1));
-    button("Draft portfolios", () -> show(5));
-    button("Manual signal controls", () -> show(6));
-    button("Market analytics • PCR / max pain", () -> marketStats());
     spot = field("Underlying spot", "25000");
+    expiry.addTextChangedListener(new android.text.TextWatcher(){
+      public void beforeTextChanged(CharSequence t,int i,int n,int m){}
+      public void onTextChanged(CharSequence t,int i,int n,int m){}
+      public void afterTextChanged(android.text.Editable t){
+        fetchSequence++;
+        if(active==0)home.drawMarket();
+      }
+    });
+    button("Fetch NIFTY option chain", this::fetch);
+    button("Market analytics • PCR / max pain", this::marketStats);
+    root = screens[3];
+    button("Return to Home", () -> show(0));
     root = screens[1];
     heading("Advanced Strategy Builder", "Single-expiry workspace • quantity in units");
     label("Tap a leg to edit  •  Hold to remove");
@@ -462,6 +471,8 @@ public class MainActivity extends Activity {
   long fetchSequence;
 
   void fetch() {
+    if (client.length()==0 || token.length()==0) { show(3); return; }
+    if (expiry.length()==0) { expiries(); return; }
     long sequence = ++fetchSequence, started = SystemClock.elapsedRealtime();
     String c = client.getText().toString(),
         t = token.getText().toString(),
@@ -489,6 +500,8 @@ public class MainActivity extends Activity {
                 String raw = new Scanner(h.getInputStream(), "UTF-8").useDelimiter("\\A").next();
                 JSONObject d = new JSONObject(raw).getJSONObject("data");
                 JSONObject oc = d.getJSONObject("oc");
+                OptionSnapshot snapshot = new OptionSnapshot(oc,d.getDouble("last_price"),e,
+                    System.currentTimeMillis() - (SystemClock.elapsedRealtime() - started));
                 ArrayList<String> rows = new ArrayList<>();
                 ArrayList<String> keys = new ArrayList<>();
                 Iterator<String> it = oc.keys();
@@ -528,7 +541,8 @@ public class MainActivity extends Activity {
                           "NIFTY  " + d.optString("last_price") + "  |  " + e + "  • snapshot");
                       refresh();
                       evaluatePaperExit(SystemClock.elapsedRealtime() - started);
-                      show(4);
+                      home.update(snapshot);
+                      if (active == 4) drawChain();
                     });
               } catch (Exception ex) {
                 runOnUiThread(
@@ -546,6 +560,7 @@ public class MainActivity extends Activity {
   }
 
   void expiries() {
+    if (client.length()==0 || token.length()==0) { show(3); return; }
     String c = client.getText().toString(), t = token.getText().toString();
     new Thread(
             () -> {
@@ -573,7 +588,7 @@ public class MainActivity extends Activity {
                     () ->
                         new AlertDialog.Builder(this)
                             .setTitle("Select expiry")
-                            .setItems(dates, (d, i) -> expiry.setText(dates[i]))
+                            .setItems(dates, (d, i) -> { expiry.setText(dates[i]); fetch(); })
                             .show());
               } catch (Exception ex) {
                 runOnUiThread(
@@ -1987,6 +2002,7 @@ public class MainActivity extends Activity {
   final Runnable redraw =
       new Runnable() {
         public void run() {
+          if (active == 0) home.tick();
           if (active == 7) render();
           shell.postDelayed(this, 2000);
         }
