@@ -37,7 +37,7 @@ public class MainActivity extends Activity {
     t.setText(a);
     t.setTextColor(ink);
     t.setTextSize(23);
-    t.setTypeface(null, 1);
+    t.setTypeface(null, android.graphics.Typeface.BOLD);
     root.addView(t);
     label(b);
   }
@@ -126,7 +126,7 @@ public class MainActivity extends Activity {
     getWindow().setStatusBarColor(bg);
     getWindow().setNavigationBarColor(bg);
     shell = new LinearLayout(this);
-    shell.setOrientation(1);
+    shell.setOrientation(LinearLayout.VERTICAL);
     shell.setBackgroundColor(bg);
     shell.setOnApplyWindowInsetsListener(
         (v, i) -> {
@@ -138,7 +138,7 @@ public class MainActivity extends Activity {
     brand.setText("OptionEdge  PRO  •  V9");
     brand.setTextColor(accent);
     brand.setTextSize(21);
-    brand.setTypeface(null, 1);
+    brand.setTypeface(null, android.graphics.Typeface.BOLD);
     brand.setPadding(dp(16), dp(12), dp(16), dp(8));
     shell.addView(brand);
     status = new TextView(this);
@@ -147,12 +147,12 @@ public class MainActivity extends Activity {
     status.setPadding(dp(16), 0, dp(16), dp(8));
     shell.addView(status);
     pages = new LinearLayout(this);
-    pages.setOrientation(1);
+    pages.setOrientation(LinearLayout.VERTICAL);
     shell.addView(pages, new LinearLayout.LayoutParams(-1, 0, 1));
     for (int i = 0; i < 8; i++) {
       ScrollView sc = new ScrollView(this);
       screens[i] = new LinearLayout(this);
-      screens[i].setOrientation(1);
+      screens[i].setOrientation(LinearLayout.VERTICAL);
       screens[i].setPadding(dp(16), dp(8), dp(16), dp(16));
       sc.addView(screens[i]);
       pages.addView(sc, new LinearLayout.LayoutParams(-1, -1));
@@ -207,12 +207,12 @@ public class MainActivity extends Activity {
     workspaceSummary.setTextSize(18);
     root.addView(workspaceSummary);
     legTable = new LinearLayout(this);
-    legTable.setOrientation(1);
+    legTable.setOrientation(LinearLayout.VERTICAL);
     root.addView(legTable);
     LinearLayout bar = new LinearLayout(this);
     root.addView(bar);
     LinearLayout content = new LinearLayout(this);
-    content.setOrientation(1);
+    content.setOrientation(LinearLayout.VERTICAL);
     root.addView(content);
     LinearLayout[] sections = new LinearLayout[4];
     String[] titles = {"Build", "Payoff", "AI Plan", "Monitor"};
@@ -228,7 +228,7 @@ public class MainActivity extends Activity {
       b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(panel));
       bar.addView(b, new LinearLayout.LayoutParams(0, dp(48), 1));
       sections[j] = new LinearLayout(this);
-      sections[j].setOrientation(1);
+      sections[j].setOrientation(LinearLayout.VERTICAL);
       content.addView(sections[j]);
       sections[j].setVisibility(j == 0 ? View.VISIBLE : View.GONE);
       b.setOnClickListener(
@@ -269,7 +269,7 @@ public class MainActivity extends Activity {
             editing = -1;
             refresh();
           } catch (Exception e) {
-            Toast.makeText(this, "Enter valid leg values", 0).show();
+            Toast.makeText(this, "Enter valid leg values", Toast.LENGTH_SHORT).show();
           }
         });
     button("Save strategy", () -> save());
@@ -321,7 +321,7 @@ public class MainActivity extends Activity {
     button("Paper trade • approved plan required", () -> deployApprovedPaper());
     button(
         "Deploy live • unavailable",
-        () -> Toast.makeText(this, "Live submission locked • sandbox only", 1).show());
+        () -> Toast.makeText(this, "Live submission locked • sandbox only", Toast.LENGTH_LONG).show());
     button("Validate paper exit plan", () -> validateExitPlan());
     root = sections[3];
     workspaceMonitor = new TextView(this);
@@ -330,7 +330,7 @@ public class MainActivity extends Activity {
     button("Paper trade • approved plan required", () -> deployApprovedPaper());
     button(
         "Deploy live • unavailable",
-        () -> Toast.makeText(this, "Live submission locked • sandbox only", 1).show());
+        () -> Toast.makeText(this, "Live submission locked • sandbox only", Toast.LENGTH_LONG).show());
     button("Open V9 Position Manager", () -> show(7));
     label("Legacy snapshot controls");
     button("Refresh and evaluate paper plan", () -> fetch());
@@ -361,13 +361,13 @@ public class MainActivity extends Activity {
     button("Risk and payoff", () -> show(2));
     button("Refresh snapshot", () -> fetch());
     chainTable = new LinearLayout(this);
-    chainTable.setOrientation(1);
+    chainTable.setOrientation(LinearLayout.VERTICAL);
     root.addView(chainTable);
     root = screens[5];
     heading("Draft portfolios", "Named local strategies • simulated only");
     button("Save current as new draft", () -> saveDraft());
     draftTable = new LinearLayout(this);
-    draftTable.setOrientation(1);
+    draftTable.setOrientation(LinearLayout.VERTICAL);
     root.addView(draftTable);
     drawDrafts();
     root = screens[6];
@@ -605,7 +605,7 @@ public class MainActivity extends Activity {
         throw new Exception("Fetch matching option chain first");
       ScrollView sc = new ScrollView(this);
       LinearLayout list = new LinearLayout(this);
-      list.setOrientation(1);
+      list.setOrientation(LinearLayout.VERTICAL);
       sc.addView(list);
       ArrayList<Double> keys = new ArrayList<>();
       Iterator<String> it = chain.keys();
@@ -650,7 +650,7 @@ public class MainActivity extends Activity {
       }
       dialog.show();
     } catch (Exception e) {
-      Toast.makeText(this, e.getMessage(), 1).show();
+      Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show();
     }
   }
 
@@ -682,7 +682,7 @@ public class MainActivity extends Activity {
           .setPositiveButton("OK", null)
           .show();
     } catch (Exception e) {
-      Toast.makeText(this, e.getMessage(), 1).show();
+      Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show();
     }
   }
 
@@ -718,7 +718,7 @@ public class MainActivity extends Activity {
           .setPositiveButton("OK", null)
           .show();
     } catch (Exception e) {
-      Toast.makeText(this, e.getMessage(), 1).show();
+      Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show();
     }
   }
 
@@ -732,11 +732,11 @@ public class MainActivity extends Activity {
 
   void model() {
     if (legs.isEmpty()) {
-      Toast.makeText(this, "Add legs first", 0).show();
+      Toast.makeText(this, "Add legs first", Toast.LENGTH_SHORT).show();
       return;
     }
     LinearLayout form = new LinearLayout(this);
-    form.setOrientation(1);
+    form.setOrientation(LinearLayout.VERTICAL);
     String[] labels = {
       "Scenario spot", "Annual IV (%)", "Days to expiry", "Annual risk-free rate (%)"
     };
@@ -789,7 +789,7 @@ public class MainActivity extends Activity {
                     .setPositiveButton("OK", null)
                     .show();
               } catch (Exception e) {
-                Toast.makeText(this, "Invalid model inputs", 0).show();
+                Toast.makeText(this, "Invalid model inputs", Toast.LENGTH_SHORT).show();
               }
             })
         .setNegativeButton("Cancel", null)
@@ -1037,7 +1037,7 @@ public class MainActivity extends Activity {
             qty.setText("" + l[2]);
             type.setSelection((int) l[3]);
             side.setSelection(l[4] > 0 ? 0 : 1);
-            Toast.makeText(this, "Edit fields then Add leg to replace", 1).show();
+            Toast.makeText(this, "Edit fields then Add leg to replace", Toast.LENGTH_LONG).show();
           });
       legTable.addView(row);
     }
@@ -1139,7 +1139,7 @@ public class MainActivity extends Activity {
           .setPositiveButton("OK", null)
           .show();
     } catch (Exception e) {
-      Toast.makeText(this, e.getMessage(), 1).show();
+      Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show();
     }
   }
 
@@ -1168,7 +1168,7 @@ public class MainActivity extends Activity {
                 getSharedPreferences("drafts", 0).edit().putString(key, obj.toString()).apply();
                 drawDrafts();
               } catch (Exception e) {
-                Toast.makeText(this, "Save failed", 0).show();
+                Toast.makeText(this, "Save failed", Toast.LENGTH_SHORT).show();
               }
             })
         .setNegativeButton("Cancel", null)
@@ -1211,7 +1211,7 @@ public class MainActivity extends Activity {
                           refresh();
                           show(1);
                         } catch (Exception e) {
-                          Toast.makeText(this, "Load failed", 0).show();
+                          Toast.makeText(this, "Load failed", Toast.LENGTH_SHORT).show();
                         }
                       })
                   .show());
@@ -1227,7 +1227,7 @@ public class MainActivity extends Activity {
 
   void chartSettings() {
     LinearLayout f = new LinearLayout(this);
-    f.setOrientation(1);
+    f.setOrientation(LinearLayout.VERTICAL);
     EditText[] e = new EditText[3];
     String[] names = {"IV percent", "Days remaining", "Chart range ± percent"};
     double[] defaults = {chartIv * 100, chartDays, chartWidth * 100};
@@ -1253,7 +1253,7 @@ public class MainActivity extends Activity {
                 chartWidth = z / 100;
                 graph.invalidate();
               } catch (Exception ex) {
-                Toast.makeText(this, "Invalid inputs", 0).show();
+                Toast.makeText(this, "Invalid inputs", Toast.LENGTH_SHORT).show();
               }
             })
         .show();
@@ -1317,7 +1317,7 @@ public class MainActivity extends Activity {
       paperView();
       show(7);
     } catch (Exception e) {
-      Toast.makeText(this, e.getMessage(), 1).show();
+      Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show();
     }
   }
 
@@ -1393,7 +1393,7 @@ public class MainActivity extends Activity {
           .setNegativeButton("Cancel", null)
           .show();
     } catch (Exception e) {
-      Toast.makeText(this, "No mark available: " + e.getMessage(), 1).show();
+      Toast.makeText(this, "No mark available: " + e.getMessage(), Toast.LENGTH_LONG).show();
     }
   }
 
@@ -1477,12 +1477,13 @@ public class MainActivity extends Activity {
             "Import",
             (d, w) -> {
               try {
+                Book.check(e.length() <= 24000, "Plan exceeds 24,000 characters");
                 JSONObject p = new JSONObject(e.getText().toString());
                 getPreferences(0).edit().putString("unvalidatedAiDraft", p.toString()).apply();
-                if (p.has("management")) deployApprovedPaper();
+                if (p.has("management") || p.has("protocol")) deployApprovedPaper();
                 else reviewManagement();
               } catch (Exception ex) {
-                Toast.makeText(this, "Valid JSON required", 1).show();
+                Toast.makeText(this, "Valid JSON required", Toast.LENGTH_LONG).show();
               }
             })
         .setNegativeButton("Cancel", null)
@@ -1529,7 +1530,7 @@ public class MainActivity extends Activity {
           .setPositiveButton("Close", null)
           .show();
     } catch (Exception e) {
-      Toast.makeText(this, "Import AI JSON first", 1).show();
+      Toast.makeText(this, "Import AI JSON first", Toast.LENGTH_LONG).show();
     }
   }
 
@@ -1540,7 +1541,7 @@ public class MainActivity extends Activity {
   Ledger ledger;
 
   void warn(Exception ex) {
-    Toast.makeText(this, ex.getMessage() == null ? "Invalid input" : ex.getMessage(), 1).show();
+    Toast.makeText(this, ex.getMessage() == null ? "Invalid input" : ex.getMessage(), Toast.LENGTH_LONG).show();
   }
 
   JSONObject editor() throws Exception {
@@ -1563,7 +1564,7 @@ public class MainActivity extends Activity {
   void lab(JSONObject basket) {
     LinearLayout old = root;
     root = new LinearLayout(this);
-    root.setOrientation(1);
+    root.setOrientation(LinearLayout.VERTICAL);
     root.setBackgroundColor(bg);
     root.setPadding(32, 20, 32, 20);
     EditText iv = field("ATM IV (%)", "18"),
@@ -1620,9 +1621,21 @@ public class MainActivity extends Activity {
       } else {
         req = ledger.read(basket.getString("id"));
         req.remove("versions");
-        req.remove("quotes");
+        Book.check("OPEN".equals(req.getString("status")), "Basket has closed");
+        // Feed constructs quotes from selected market fields only. No account/session payload.
+        req.put("snapshotSource", "PAPER_LEDGER");
+        if (req.has("net")) {
+          double open = Book.sum(req.getDouble("net"), -req.getDouble("realized"),
+              req.getDouble("costs"), Book.times(req.getDouble("fee"), req.getJSONArray("legs").length()));
+          req.put("unrealizedGross", open);
+        }
       }
-      req.put("snapshotId", UUID.randomUUID().toString())
+      if (basket == null) req.put("snapshotSource", "EDITOR_SIMULATED");
+      req.put("unavailable", new JSONArray().put("verified margin").put("verified lot and tick")
+          .put("broker fills").put("exchange calendar"));
+      req.put("protocol", "OptionEdge/2.0")
+          .put("requestId", UUID.randomUUID().toString())
+          .put("snapshotId", UUID.randomUUID().toString())
           .put("asOf", System.currentTimeMillis())
           .put("symbol", "NIFTY");
       Book.check(req.toString().length() < 120000, "Archive too large to share");
@@ -1635,17 +1648,26 @@ public class MainActivity extends Activity {
         }
       cleanup.putString("request-" + req.getString("snapshotId"), req.toString()).apply();
       String prompt =
-          "Analyse the NIFTY basket, cumulative results and risks. Return JSON only with snapshotId"
-              + " copied exactly, rationale and management. management must contain positive"
+          "Assess suitability, entry timing, alternatives, weekly range, next trigger and expiry."
+              + " Compare holding, closing, reducing, hedging and rolling with cumulative costs."
+              + " In narrative arrays use applicable IDs from this advisory catalog. Identify gaps."
+              + " " + Catalog.REFERENCE
+              + " Do not invent prices, margin or probabilities. Label assumptions."
+              + " Return only JSON. Echo protocol, requestId, snapshotId. Use kind STRATEGY_MANAGEMENT,"
+              + " strategyId equal to id, unique string planId, version incremented by one,"
+              + " createdAt equal to asOf and future expiresAt (UTC epoch milliseconds),"
+              + " nonempty objective and rationale strings, fallback PAUSE, arrays of strings"
+              + " assumptions, missingData, entryConditions, scenarios, adjustments, exitRules,"
+              + " plus top-level rules and riskLimits. No extra fields. riskLimits contains positive"
               + " maxLoss and targetProfit (INR net), optional activation and drawdown (0 <"
               + " drawdown < activation <= targetProfit), optional locks array of increasing"
-              + " {at,protect} net INR levels (0 < protect < at < targetProfit), and required rules"
+              + " {at,protect} net INR levels (0 < protect < at < targetProfit), and a separate top-level rules"
               + " array. Do not widen current loss. Each ordered one-use rule is"
               + " {when,level,maxDebit,legs}. when is spotAbove, spotBelow, netAbove or netBelow,"
               + " inclusive. maxDebit is signed INR new premium value minus old at market,"
               + " excluding fees. legs is the entire replacement using strike, type CE/PE, side"
               + " BUY/SELL, quantity in units, no premium. Never increase gross units or leave calls uncovered. Use empty"
-              + " rules for exits only. Include no extra management fields.\n"
+              + " rules for exits only. Only rules and riskLimits affect decisions.\n"
               + req;
       android.content.Intent send =
           new android.content.Intent(android.content.Intent.ACTION_SEND)
@@ -1675,11 +1697,13 @@ public class MainActivity extends Activity {
               + preview.getDouble("fee")
               + " per leg per fill. Checks last trade times within 15 seconds. Illiquid legs can"
               + " block exits. Gaps may exceed limits. No live orders.\n"
+              + (req.has("plan") ? "Prior rules and limits\n" + req.getJSONObject("plan").toString(2)
+                  + "\nProposed plan\n" : "")
               + p.optString("rationale")
               + "\n"
               + preview.getJSONArray("legs").toString(2)
               + "\n"
-              + p.getJSONObject("management").toString(2);
+              + p.toString(2);
       new AlertDialog.Builder(this)
           .setTitle("Approve paper automation?")
           .setMessage(message)
@@ -1711,7 +1735,7 @@ public class MainActivity extends Activity {
           try {
             Book.check(client.length() > 0 && token.length() > 0, "Enter Dhan credentials on Home");
             if (Build.VERSION.SDK_INT >= 33
-                && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != 0)
+                && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED)
               requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 9);
             android.content.Intent i =
                 new android.content.Intent(this, Monitor.class)
@@ -1740,7 +1764,7 @@ public class MainActivity extends Activity {
     button("Upload AI report / JSON", this::pickAiFile);
     button("Review uploaded JSON", () -> deployApprovedPaper());
     cards = new LinearLayout(this);
-    cards.setOrientation(1);
+    cards.setOrientation(LinearLayout.VERTICAL);
     root.addView(cards);
   }
 
@@ -1750,7 +1774,16 @@ public class MainActivity extends Activity {
     try {
       monitoring.setText("Monitor • " + Monitor.message);
       List<JSONObject> all = ledger.list();
-      String state = all.toString();
+      long now = System.currentTimeMillis();
+      StringBuilder fingerprint = new StringBuilder(all.toString());
+      for (JSONObject basket : all) {
+        fingerprint.append(now - basket.optLong("last") > 15000)
+            .append(now >= basket.optLong("planExpiresAt", Long.MAX_VALUE));
+      }
+      String state = fingerprint.toString();
+      java.text.SimpleDateFormat ist =
+          new java.text.SimpleDateFormat("dd MMM yyyy HH:mm:ss 'IST'", Locale.US);
+      ist.setTimeZone(TimeZone.getTimeZone("Asia/Kolkata"));
       if (state.equals(rendered)) return;
       cards.removeAllViews();
       LinearLayout old = root;
@@ -1795,12 +1828,30 @@ public class MainActivity extends Activity {
                   + s.getInt("step")
                   + " / "
                   + p.getJSONArray("rules").length()
-                  + (s.getLong("last") == 0 ? "" : "   •   " + new Date(s.getLong("last"))));
+                  + (s.getLong("last") == 0 ? "" : "   •   " + ist.format(new Date(s.getLong("last")))));
           for (int j = 0; j < s.getJSONArray("legs").length(); j++) {
             JSONObject l = s.getJSONArray("legs").getJSONObject(j);
             label(Book.units(l) + " × " + Book.key(l) + "   @ ₹" + l.getDouble("premium"));
           }
           if ("OPEN".equals(s.getString("status"))) {
+            long last = s.getLong("last");
+            label("PAPER • " + (last == 0 ? "No quote" : last > now || now - last > 15000
+                ? "Stale quote" : "Recent snapshot"));
+            if (s.has("planExpiresAt")) {
+              long end = s.getLong("planExpiresAt");
+              label((now >= end ? "Rolls paused • plan expired " : "Plan expires ")
+                  + ist.format(new Date(end)));
+            }
+            if (s.has("net")) {
+              double net = s.getDouble("net");
+              label(String.format(Locale.US, "Drawdown ₹%.2f • Distance to loss limit ₹%.2f",
+                  s.getDouble("peak") - net, Math.max(0, p.getDouble("maxLoss") + net)));
+            }
+            label(ExpiryRisk.describe(s));
+            JSONObject nextRule = p.getJSONArray("rules").optJSONObject(s.getInt("step"));
+            if (nextRule != null)
+              label("Next roll condition • " + nextRule.getString("when") + " "
+                  + nextRule.getDouble("level"));
             button(
                 paused ? "Resume basket" : "Pause basket",
                 () -> {
@@ -1853,7 +1904,7 @@ public class MainActivity extends Activity {
   void rehearse(JSONObject basket) {
     LinearLayout old = root;
     root = new LinearLayout(this);
-    root.setOrientation(1);
+    root.setOrientation(LinearLayout.VERTICAL);
     root.setBackgroundColor(bg);
     root.setPadding(dp(12), dp(8), dp(12), dp(8));
     EditText account = field("Sandbox client ID", ""), secret = field("Sandbox token only", "");
@@ -1997,7 +2048,8 @@ public class MainActivity extends Activity {
         file.write(bytes);
       }
       getPreferences(0).edit().putString("latestAiReport", name).apply();
-      if (!pdf) {
+      getPreferences(0).edit().remove("unvalidatedAiDraft").apply();
+      if (!pdf && bytes.length <= 96000) {
         String raw = new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
         try {
           JSONObject plan = new JSONObject(raw);
@@ -2005,10 +2057,10 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) {
         }
       }
-      Toast.makeText(this, "Analysis saved locally; execution disabled", 1).show();
+      Toast.makeText(this, "Analysis saved locally; execution disabled", Toast.LENGTH_LONG).show();
       viewAiReport();
     } catch (Exception e) {
-      Toast.makeText(this, "Import failed: " + e.getMessage(), 1).show();
+      Toast.makeText(this, "Import failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
     }
   }
 
@@ -2023,7 +2075,7 @@ public class MainActivity extends Activity {
                 file, android.os.ParcelFileDescriptor.MODE_READ_ONLY);
         android.graphics.pdf.PdfRenderer renderer = new android.graphics.pdf.PdfRenderer(fd);
         LinearLayout pages = new LinearLayout(this);
-        pages.setOrientation(1);
+        pages.setOrientation(LinearLayout.VERTICAL);
         int count = Math.min(renderer.getPageCount(), 20);
         for (int i = 0; i < count; i++) {
           try (android.graphics.pdf.PdfRenderer.Page page = renderer.openPage(i)) {
@@ -2061,7 +2113,7 @@ public class MainActivity extends Activity {
             .show();
       }
     } catch (Exception e) {
-      Toast.makeText(this, e.getMessage(), 1).show();
+      Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show();
     }
   }
 
@@ -2094,7 +2146,7 @@ public class MainActivity extends Activity {
           "chain", chainExpiry.equals(expiry.getText().toString()) ? chain : JSONObject.NULL);
       request.put("dataStatus", "Manual or last retrieved snapshot; not streaming");
       LinearLayout form = new LinearLayout(this);
-      form.setOrientation(1);
+      form.setOrientation(LinearLayout.VERTICAL);
       EditText risk = new EditText(this);
       risk.setHint("Maximum cumulative loss INR");
       risk.setInputType(8194);
@@ -2125,7 +2177,7 @@ public class MainActivity extends Activity {
               send.putExtra(android.content.Intent.EXTRA_TEXT, aiPrompt(objective, request));
               startActivity(android.content.Intent.createChooser(send, "Share strategy with AI"));
             } catch (Exception ex) {
-              Toast.makeText(this, "Add legs and valid risk limit", 0).show();
+              Toast.makeText(this, "Add legs and valid risk limit", Toast.LENGTH_SHORT).show();
             }
           });
       Button upload = new Button(this);
@@ -2153,9 +2205,9 @@ public class MainActivity extends Activity {
                   String prompt = aiPrompt(objective, request);
                   ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE))
                       .setPrimaryClip(android.content.ClipData.newPlainText("AI request", prompt));
-                  Toast.makeText(this, "Request copied", 0).show();
+                  Toast.makeText(this, "Request copied", Toast.LENGTH_SHORT).show();
                 } catch (Exception ex) {
-                  Toast.makeText(this, "Add legs and valid risk limit", 0).show();
+                  Toast.makeText(this, "Add legs and valid risk limit", Toast.LENGTH_SHORT).show();
                 }
               });
       d.getButton(-1)
@@ -2164,14 +2216,14 @@ public class MainActivity extends Activity {
                 try {
                   JSONObject plan = new JSONObject(response.getText().toString());
                   getPreferences(0).edit().putString("unvalidatedAiDraft", plan.toString()).apply();
-                  Toast.makeText(this, "Saved unvalidated draft; execution disabled", 1).show();
+                  Toast.makeText(this, "Saved unvalidated draft; execution disabled", Toast.LENGTH_LONG).show();
                   d.dismiss();
                 } catch (Exception ex) {
                   response.setError("Valid JSON object required");
                 }
               });
     } catch (Exception ex) {
-      Toast.makeText(this, "Invalid strategy inputs", 0).show();
+      Toast.makeText(this, "Invalid strategy inputs", Toast.LENGTH_SHORT).show();
     }
   }
 
@@ -2188,7 +2240,7 @@ public class MainActivity extends Activity {
           .setPositiveButton("OK", null)
           .show();
     } catch (Exception ex) {
-      Toast.makeText(this, "Add legs and valid spot", 0).show();
+      Toast.makeText(this, "Add legs and valid spot", Toast.LENGTH_SHORT).show();
     }
   }
 
@@ -2211,7 +2263,7 @@ public class MainActivity extends Activity {
                     .setPositiveButton("OK", null)
                     .show();
               } catch (Exception ex) {
-                Toast.makeText(this, "Invalid spot", 0).show();
+                Toast.makeText(this, "Invalid spot", Toast.LENGTH_SHORT).show();
               }
             })
         .setNegativeButton("Cancel", null)
@@ -2268,7 +2320,7 @@ public class MainActivity extends Activity {
           .putString("legs", a.toString())
           .putString("expiry", expiry.getText().toString())
           .apply();
-      Toast.makeText(this, "Strategy saved", 0).show();
+      Toast.makeText(this, "Strategy saved", Toast.LENGTH_SHORT).show();
     } catch (Exception e) {
       output.setText("Save failed");
     }
@@ -2374,7 +2426,7 @@ public class MainActivity extends Activity {
             editing = -1;
             refresh();
           } catch (Exception e) {
-            Toast.makeText(this, e.getMessage(), 1).show();
+            Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show();
           }
         };
     if (chosen == null)
@@ -2392,6 +2444,20 @@ public class MainActivity extends Activity {
 
     Graph() {
       super(MainActivity.this);
+      setContentDescription("Payoff chart. Drag to inspect spot or activate to inspect current spot.");
+      setClickable(true);
+    }
+
+    @Override
+    public boolean performClick() {
+      super.performClick();
+      try {
+        if (Double.isNaN(selectedSpot) || selectedSpot <= 0) selectedSpot = n(spot);
+        announceForAccessibility("Selected spot " + Math.round(selectedSpot));
+        invalidate();
+      } catch (Exception ignored) {
+      }
+      return true;
     }
 
     @Override
@@ -2408,6 +2474,7 @@ public class MainActivity extends Activity {
         invalidate();
       } catch (Exception ignored) {
       }
+      if (e.getActionMasked() == MotionEvent.ACTION_UP) performClick();
       return true;
     }
 

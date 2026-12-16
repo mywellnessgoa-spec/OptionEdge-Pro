@@ -15,24 +15,11 @@ This Android build supports NIFTY paper baskets. It has no enabled production or
 - **AI Plan** has a separate advisory export for comprehensive analysis. PDF, Markdown and plain text reports are for reading. For automatic management, use **Export V9 management request** with the desired original maximum loss and per-leg cost. Check the basket and any financial information before sharing. The operating system opens a share sheet. No AI account connection runs in the background.
 - Paste the returned JSON in **Manager → Import V9 plan** or upload a JSON file and tap **Review uploaded JSON**. Review every leg, rule and amount. Approval starts a paper basket at the exported premiums, which can be hypothetical. The device rejects unmatched, expired or already applied requests. Requests last 30 minutes. A new request for an existing basket supersedes its previous outstanding request.
 
-## Example response
+## Management response
 
-Use the actual snapshot ID, risk limits and quantities from the exported request. These illustrative numbers are not trade recommendations.
+Use the [V2 schema](protocol/management-v2.schema.json) and [exit-only fixture](protocol/valid.json). The [rejection fixture](protocol/invalid.json) illustrates an unknown action. Fixture times and IDs belong to tests. For real paper review, echo protocol, requestId and snapshotId, use the request id as strategyId and increment version by one. Supply a unique planId. Times are UTC epoch milliseconds. Use asOf for createdAt and choose a future expiresAt. Review the plan within 30 minutes of export. Expiry pauses rolls while protective exits remain enabled on fresh data.
 
-```json
-{
-  "snapshotId": "copy-from-request",
-  "rationale": "Example of an exit-only paper plan",
-  "management": {
-    "maxLoss": 1000,
-    "targetProfit": 1800,
-    "activation": 800,
-    "drawdown": 350,
-    "locks": [{"at": 1000, "protect": 750}],
-    "rules": []
-  }
-}
-```
+The 24,000-character response limit applies after serialization. Put limits and optional rising locks in riskLimits. An example lock is `{"at":1000,"protect":750}` with a target above 1000. All money is INR. Narrative arrays, including entryConditions and adjustments, are for human review only. Approving starts a simulated position immediately. V8 advisory messages cannot authorize V2 automation. Previously exported unversioned requests use the older management envelope.
 
 For a conditional roll, a rules entry has this form.
 
@@ -58,4 +45,4 @@ Production positions, orders and funds are read only. For an open, unpaused V9 b
 
 Run `bash tests/run.sh` with JDK 17 and curl. The workflow builds the app and instrumentation APK with Gradle 8.9 and SDK 35. It exercises mocked data, two baskets, force-stop recovery and navigation on an API 35 emulator. Screenshots use test records.
 
-Remaining verification includes authenticated Dhan sessions, real sandbox order lifecycle, actual exchange hours, endurance under device power restrictions and additional Android versions. Production execution remains locked. Simulated last-trade fills omit bid/ask slippage, queue depth, variable taxes, lot-size enforcement, exercise, settlement and automatic expiry handling. Close before expiry. The local database has no cloud backup. Use paper monitoring only while supervised.
+Remaining verification includes authenticated Dhan sessions, real sandbox order lifecycle, actual exchange hours, endurance under device power restrictions and additional Android versions. Production execution remains locked. Initial premiums are manual simulations. Monitored paper exits and rolls require fresh trade times and two-sided top-of-book depth. Sales use bid and purchases use ask. Missing or crossed markets and insufficient size block the affected fill. This model omits queue priority, competition across baskets, deeper levels, partial execution, additional slippage, variable taxes, lot-size enforcement, exercise and settlement. The expiry check assumes 15:30 IST on the supplied date. It cannot verify holidays or special sessions. Close before expiry. The local database has no cloud backup. Use paper monitoring only while supervised.

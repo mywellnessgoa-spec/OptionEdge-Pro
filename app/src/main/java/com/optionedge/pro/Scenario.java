@@ -117,6 +117,27 @@ final class Scenario {
         out.append(String.format(java.util.Locale.US, " / %+.2f", roll + pnl(b, y, v, d, skew)));
       out.append("\n");
     }
+    out.append("Independent spot and IV shocks • time held fixed\n");
+    for (boolean volatility : new boolean[] {false, true}) {
+      double[] shocks = volatility ? new double[] {2, 5, 10} : new double[] {.25, .5, .75, 1, 1.5, 2, 3};
+      for (double shock : shocks) {
+        for (int sign : new int[] {-1, 1}) {
+          double shift = sign * shock;
+          double y = volatility ? x : x * (1 + shift / 100);
+          double v = volatility ? iv + shift / 100 : iv;
+          out.append(String.format(java.util.Locale.US, volatility ? "IV %+.0f pp" : "Spot %+.2f%%", shift));
+          try {
+            double hold = offset - fee * a.length() + pnl(a, y, v, days, skew);
+            double rolled = b == null ? 0 : roll + pnl(b, y, v, days, skew);
+            out.append(String.format(java.util.Locale.US, "   %+.2f", hold));
+            if (b != null) out.append(String.format(java.util.Locale.US, " / %+.2f", rolled));
+          } catch (IllegalArgumentException outsideModel) {
+            out.append("   outside model range");
+          }
+          out.append("\n");
+        }
+      }
+    }
     JSONObject levels = s.optJSONObject("structure");
     if (levels != null) {
       for (String k : new String[] {"putWall", "callWall"})

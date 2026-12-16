@@ -1,6 +1,7 @@
 package com.optionedge.pro;
 
 import java.util.*;
+import java.math.BigDecimal;
 import org.json.*;
 
 /** One serialized, transactionally committed state per independent paper basket. */
@@ -105,12 +106,11 @@ final class Book {
         "Expired or unrelated request");
     check(response.toString().length() <= 24000, "V9 response exceeds 24,000 characters");
     response = new JSONObject(response.toString());
-    keys(response, "snapshotId rationale management");
     check(response.get("snapshotId") instanceof String
         && (!response.has("rationale") || response.get("rationale") instanceof String),
         "Invalid response identity or rationale");
     check(ExpiryRisk.beforeClose(request.getString("expiry"), now), "Invalid or expired contract");
-    JSONObject p = response.getJSONObject("management");
+    JSONObject p = PlanProtocol.parse(request, response, now);
     keys(p, "maxLoss targetProfit activation drawdown locks rules");
     ManagementRisk.Limits lim = limits(p);
     floor(p, 0);
@@ -129,7 +129,7 @@ final class Book {
           .put("status", "OPEN");
       s.put("capacity", validate(s.getJSONArray("legs"), true));
       check(number(s, "fee") >= 0, "Invalid cost");
-      s.put("costs", number(s, "fee") * s.getJSONArray("legs").length());
+      s.put("costs", times(number(s, "fee"), s.getJSONArray("legs").length()));
     } else {
       s = new JSONObject(old.toString());
       check(
@@ -169,8 +169,34 @@ final class Book {
     check(
         s.getJSONArray("versions").toString().length() + response.toString().length() < 200000,
         "Plan archive full");
+    if (response.has("planId")) {
+      JSONArray history = s.getJSONArray("versions");
+      for (int i = 0; i < history.length(); i++)
+        check(!response.getString("planId").equals(history.getJSONObject(i)
+            .getJSONObject("response").optString("planId")), "Reused plan ID");
+      s.put("planExpiresAt", response.getLong("expiresAt"));
+    }
     s.getJSONArray("versions").put(new JSONObject().put("approved", now).put("response", response));
     return s.put("version", s.getInt("version") + 1).put("plan", p).put("step", 0);
+  }
+
+  // Decimal arithmetic at ledger boundaries. Reject amounts that cannot round-trip
+  // through Android JSONObject's numeric representation.
+  static double money(BigDecimal amount) {
+    double result = amount.doubleValue();
+    check(ManagementRisk.finite(result) && BigDecimal.valueOf(result).compareTo(amount) == 0,
+        "Amount exceeds ledger precision");
+    return result;
+  }
+
+  static double sum(double... amounts) {
+    BigDecimal result = BigDecimal.ZERO;
+    for (double amount : amounts) result = result.add(BigDecimal.valueOf(amount));
+    return money(result);
+  }
+
+  static double times(double amount, int units) {
+    return money(BigDecimal.valueOf(amount).multiply(BigDecimal.valueOf(units)));
   }
 
   static double value(JSONArray legs, JSONObject quotes, boolean fill) throws JSONException {
@@ -193,7 +219,7 @@ final class Book {
         price = positive(level, "price");
       }
       if (fill) l.put("premium", price);
-      total += units(l) * price;
+      total = sum(total, times(price, units(l)));
     }
     return total;
   }
@@ -202,7 +228,7 @@ final class Book {
     double total = 0;
     for (int i = 0; i < legs.length(); i++) {
       JSONObject l = legs.getJSONObject(i);
-      total += units(l) * positive(l, "premium");
+      total = sum(total, times(positive(l, "premium"), units(l)));
     }
     return total;
   }
@@ -233,11 +259,11 @@ final class Book {
     double spot = positive(q, "spot");
     Map<String, Integer> consumed = new HashMap<>();
     double mark = value(legs, q, false, consumed),
-        floating = mark - basis(legs),
+        floating = sum(mark, -basis(legs)),
         real = number(s, "realized"),
         fee = number(s, "fee");
-    double cost = number(s, "costs") + fee * legs.length();
-    double net = ManagementRisk.net(real, floating, cost), peak = Math.max(net, number(s, "peak"));
+    double cost = sum(number(s, "costs"), times(fee, legs.length()));
+    double net = sum(real, floating, -cost), peak = Math.max(net, number(s, "peak"));
     if (q.has("structure")) s.put("structure", q.getJSONObject("structure"));
     s.remove("notice");
     s.put("last", t).put("spot", spot).put("net", net).put("peak", peak).put("quotes", q);
@@ -251,6 +277,8 @@ final class Book {
             .put("net", net)
             .put("spot", spot);
     if (reason.equals("HOLD")) {
+      if (now >= s.optLong("planExpiresAt", Long.MAX_VALUE))
+        return s.put("notice", "Plan expired • rolls paused, protective exits retained");
       int i = s.getInt("step");
       JSONArray rules = p.getJSONArray("rules");
       if (i >= rules.length()) return s;
@@ -266,26 +294,26 @@ final class Book {
           return s.put("notice", "Roll waiting for fresh replacement prices");
       double debit;
       try {
-        debit = value(next, q, true, consumed) - mark;
+        debit = sum(value(next, q, true, consumed), -mark);
       } catch (IllegalArgumentException | JSONException unavailable) {
         return s.put("notice", "Roll waiting for executable depth");
       }
       if (debit > number(rule, "maxDebit")) return s.put("notice", "Debit cap blocked adjustment");
       double after;
       try {
-        after = net + value(next, q, false) - basis(next) - 2 * fee * next.length();
+        after = sum(net, value(next, q, false), -basis(next), -times(fee, 2 * next.length()));
       } catch (IllegalArgumentException | JSONException unavailable) {
         return s.put("notice", "Roll blocked: insufficient liquidation depth");
       }
       if (decision(p, after, peak, 0) == ManagementRisk.Action.HOLD) {
         reason = "ROLL";
-        cost += fee * next.length();
+        cost = sum(cost, times(fee, next.length()));
         s.put("step", i + 1).put("legs", next).put("net", after);
         event.put("after", next).put("debit", debit);
       } else reason = "EXIT_COST_GUARD";
     }
     if (!reason.equals("ROLL")) s.put("status", reason);
-    s.put("realized", real + floating).put("costs", cost).put("notice", reason);
+    s.put("realized", sum(real, floating)).put("costs", cost).put("notice", reason);
     s.getJSONArray("events").put(event.put("action", reason).put("costs", cost));
     return s;
   }

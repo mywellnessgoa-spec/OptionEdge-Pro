@@ -1,0 +1,274 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "protocol",
+    "kind",
+    "requestId",
+    "strategyId",
+    "snapshotId",
+    "planId",
+    "version",
+    "createdAt",
+    "expiresAt",
+    "objective",
+    "rationale",
+    "assumptions",
+    "missingData",
+    "entryConditions",
+    "scenarios",
+    "adjustments",
+    "exitRules",
+    "fallback",
+    "riskLimits",
+    "rules"
+  ],
+  "properties": {
+    "protocol": {
+      "enum": [
+        "OptionEdge/2.0"
+      ]
+    },
+    "kind": {
+      "enum": [
+        "STRATEGY_MANAGEMENT"
+      ]
+    },
+    "requestId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "strategyId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "snapshotId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "planId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "createdAt": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "expiresAt": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "objective": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "rationale": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "assumptions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2000
+      },
+      "maxItems": 32
+    },
+    "missingData": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2000
+      },
+      "maxItems": 32
+    },
+    "entryConditions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2000
+      },
+      "maxItems": 32
+    },
+    "scenarios": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2000
+      },
+      "maxItems": 32
+    },
+    "adjustments": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2000
+      },
+      "maxItems": 32
+    },
+    "exitRules": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2000
+      },
+      "maxItems": 32
+    },
+    "fallback": {
+      "enum": [
+        "PAUSE"
+      ]
+    },
+    "riskLimits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "maxLoss",
+        "targetProfit"
+      ],
+      "properties": {
+        "maxLoss": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1000000000
+        },
+        "targetProfit": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1000000000
+        },
+        "activation": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1000000000
+        },
+        "drawdown": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1000000000
+        },
+        "locks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "at",
+              "protect"
+            ],
+            "properties": {
+              "at": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 1000000000
+              },
+              "protect": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 1000000000
+              }
+            }
+          },
+          "maxItems": 12
+        }
+      },
+      "dependentRequired": {
+        "activation": [
+          "drawdown"
+        ],
+        "drawdown": [
+          "activation"
+        ]
+      }
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "when",
+          "level",
+          "maxDebit",
+          "legs"
+        ],
+        "properties": {
+          "when": {
+            "enum": [
+              "spotAbove",
+              "spotBelow",
+              "netAbove",
+              "netBelow"
+            ]
+          },
+          "level": {
+            "type": "number"
+          },
+          "maxDebit": {
+            "type": "number"
+          },
+          "legs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "strike",
+                "type",
+                "side",
+                "quantity"
+              ],
+              "properties": {
+                "strike": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000000000
+                },
+                "type": {
+                  "enum": [
+                    "CE",
+                    "PE"
+                  ]
+                },
+                "side": {
+                  "enum": [
+                    "BUY",
+                    "SELL"
+                  ]
+                },
+                "quantity": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000
+                }
+              }
+            },
+            "maxItems": 20,
+            "minItems": 1
+          }
+        }
+      },
+      "maxItems": 12
+    }
+  }
+}

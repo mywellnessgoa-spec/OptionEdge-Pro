@@ -65,6 +65,23 @@ public class EngineTest {
             .put("rules", new JSONArray().put(rule));
     JSONObject response = new JSONObject().put("snapshotId", "A").put("management", plan);
     JSONObject a = Book.approve(req, response, null, 2);
+    JSONObject request2 = new JSONObject(req.toString()).put("protocol", "OptionEdge/2.0")
+        .put("requestId", "request-1");
+    JSONObject good = new JSONObject(java.nio.file.Files.readString(
+        java.nio.file.Path.of("protocol/valid.json")));
+    JSONObject bad = new JSONObject(java.nio.file.Files.readString(
+        java.nio.file.Path.of("protocol/invalid.json")));
+    ok(Book.approve(request2, good, null, 2).getInt("version") == 1);
+    reject(() -> Book.approve(request2, bad, null, 2));
+    reject(() -> Book.approve(request2, response, null, 2));
+    for (String field : new String[]{"requestId", "strategyId", "kind", "protocol", "fallback"})
+      reject(() -> Book.approve(request2, new JSONObject(good.toString()).put(field, "wrong"), null, 2));
+    good.put("expiresAt", 10).put("rules", new JSONArray().put(rule));
+    JSONObject active = Book.approve(request2, good, null, 2);
+    reject(() -> Book.approve(request2, good, null, 10));
+    ok(Book.tick(active, quote(10, 95, 7, 10), 10, false).getInt("step") == 0);
+    ok(Book.tick(active, quote(10, 95, 2, 10), 10, false).getString("status").equals("EXIT_LOSS"));
+    System.out.println("PASS V2 fixtures, identity, downgrade rejection, expiry and protective exit");
     ok(ExpiryRisk.describe(a).contains("₹102") && ExpiryRisk.describe(a).contains("110.20"));
     JSONObject shortCall = leg("CE").put("side", "SELL").put("premium", 10);
     JSONObject naked = new JSONObject(req.toString()).put("legs", new JSONArray().put(shortCall));
@@ -123,6 +140,10 @@ public class EngineTest {
     System.out.println(
         "PASS plan import, restart, replacement, roll, debit, cost, recovery, reversal, exits,"
             + " stale and duplicate snapshots");
+    ok(Book.sum(.1, .2, -.3) == 0 && Book.times(.07, 100) == 7);
+    String grid = Scenario.compare(Book.tick(a, quote(8, 100, 10, 10), 8, false), .18, 7, -.2);
+    ok(grid.contains("Spot -0.25%") && grid.contains("Spot +3.00%") && grid.contains("IV -10 pp"));
+    System.out.println("PASS decimal arithmetic, percentage point IV and spot grid");
     JSONArray calls = a.getJSONArray("legs");
     ok(Scenario.pnl(calls, 120, .2, 0, 0) == 100 && Scenario.pnl(calls, 80, .2, 0, 0) == -100);
     ok(Scenario.pnl(calls, 100, .4, 30, 0) > Scenario.pnl(calls, 100, .2, 30, 0));
@@ -184,6 +205,13 @@ public class EngineTest {
                     .put("last_trade_time", "13/11/2026 15:29:43"));
     JSONObject verified = Feed.verified(source, ids, rows, now);
     ok(verified.getDouble("100CE") == 12 && !verified.has("100PE"));
+    JSONObject rollQuote = new JSONObject(verified.toString()).put("spot", 95).put("100PE", 9);
+    rollQuote.getJSONObject("times").put("100PE", now);
+    rollQuote.getJSONObject("depth").put("100PE", new JSONObject(
+        "{\"bid\":{\"price\":8,\"quantity\":10},\"ask\":{\"price\":10,\"quantity\":10}}"));
+    JSONObject depthRoll = Book.tick(a, rollQuote, now, false);
+    ok(depthRoll.getInt("step") == 1 && depthRoll.getDouble("net") == -14);
+    ok(depthRoll.getDouble("realized") == 10 && depthRoll.getDouble("costs") == 3);
     JSONObject current = Book.tick(a, verified, now, false);
     ok(current.getDouble("net") == 8);
     JSONArray buys = new JSONArray().put(leg("CE"));

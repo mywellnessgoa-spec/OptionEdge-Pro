@@ -1,0 +1,33 @@
+# V9 engineering handoff
+
+Work continues on `v9-management-engine`. Do not deploy to production. No broker orders were submitted during verification.
+
+## Branch inventory
+
+- Main at 38abc2a contains the Java four-panel UI, drafts, analysis, sharing and earlier plan review. Version metadata is 2.0.
+- Origin/v8-professional at bd4e1b0 has the Kotlin/Compose 8.0-dev application. Its instrument master, market analytics, streaming, report and strategy modules diverged at 84bac4c. They are absent from the Java branch. Catalog.java preserves all 93 scenario and adjustment identifiers from its MasterPlanProtocol. They are advisory labels.
+- The starting V9 head 303760d already included the 28a3e80 compile fix, integrated ManagementRisk, paper management, foreground polling, SQLite and a separate sandbox journal. The original brief's blocked-paper baseline was stale. Retained this branch and its existing data model. Production submission stays disabled.
+
+## Acceptance matrix
+
+| Area | Evidence and remaining gaps |
+| --- | --- |
+| Home and Analysis | NIFTY chain, spot and OI tools retained. V8 breadth, multi-instrument metadata, technicals, calendar and authenticated signals still require integration. |
+| Builder and Manager | Single-expiry legs, templates, graph and simulated premiums. Expiry risk checks all strikes and zero and tests the terminal call slope. JVM spread and uncovered-call tests passed. Device interaction pending. |
+| Protocol | PlanProtocol validates the new request-bound subset before Book approval. V2 schema and both fixtures checked with Draft 2020-12. JVM tests reject mismatched identities, unknown rules, expired plans and downgrades. Ordered one-shot rules only. Nested predicates, approval lifecycle and complete V8 migration pending. |
+| Paper ledger | Ledger serializes basket updates to SQLite. Book evaluates risk before one possible roll and records events. Decimal calculations use numeric JSON storage with round-trip checks. JVM coverage includes fees, restart via JSON, replacement, profit floors, reversal, stale data, duplicates, depth and roll spread. Android database recovery still needs emulator execution. |
+| Pricing | European Black–Scholes with skew, expiry intrinsic, OI breaches and independent spot and IV grids. JVM fixtures passed. Full path replay, per-leg volatility and candidate ranking pending. |
+| Monitoring | Foreground polling only. Device or network interruption can prevent exits. Top-of-book fill model uses simulated opening premiums. Verified contract master, trading calendar, latency, partial paper fills and account-wide limits pending. |
+| Broker | Mock margin, rejection/reconciliation paths, trade times, partial fills and timeouts tested. No authenticated verification. Keep production locked pending official API, regulatory, security, permissions and end-to-end safety review. |
+| Android | CI includes engine tests, lint, both APKs, API 35 recovery, navigation, logcat and screenshots. No local KVM device. No emulator run or screenshots verified here. Full UI flow, small screens, migrations and long-lived monitoring remain open. |
+
+## Resume
+
+1. Switch to v9-management-engine. Use JDK 17, Gradle 8.9, Android Platform 35 and Build Tools 34.0.0. Run `bash tests/run.sh` and `gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug`. The standalone suite is the JVM evidence. Gradle's unit source set is empty.
+2. Run the Build APK workflow on this branch. Inspect verification-reports, OptionEdge-Pro-APK and OptionEdge-Pro-Emulator. Extend RecoveryTest and tests/panels.py through import, deployment, roll, restart, replacement and exit. Keep tests on fixtures.
+3. Port V8 InstrumentMaster behind an injected data source. Bind ID, segment, expiry, lot, tick and exchange session to each leg. Gate simulated automatic entry on verified depth and liquidity. Keep hypothetical editor premiums in an isolated manual mode.
+4. Add migrations and partial-fill journal tests, daily limits and scenario ranking before extending automation. Verify official Dhan contracts and sandbox recovery independently before any live consideration.
+
+## Local verification
+
+Gradle 8.9 on Java 21 with SDK 35 assembled the debug and instrumentation APKs. After replacing numeric Android constants the final build reported BUILD SUCCESSFUL in 1m 23s, 67 actionable tasks. Lint reported 0 errors and 43 warnings. The standalone engine suite reported 11 PASS lines on JDK 17 and 21. The debug APK passed apksigner verification. No release signing or physical device testing was performed.
