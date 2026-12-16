@@ -65,3 +65,9 @@ Local Gradle debug and instrumentation APK assembly passed. API 35 Robolectric r
 ## Position tab
 
 Renamed the visible Manager tab and related links to Position. Verified the Home shortcut, fourth navigation tab and screen heading with Robolectric API 35 and saved a fixture render. Both debug APK assemblies passed. Lint reported 0 errors and 58 warnings. Updated the device navigation test but did not run it locally. No change to execution or stored baskets.
+
+## Interactive Position dashboard
+
+Position now pins the local monitor and emergency stop above a scrollable daily result, basket filters and strategy cards. Review priority, freshness and risk values come from the existing paper ledger. Legs, Risk and History expand inline. Broker and journal tools remain accessible below the list.
+
+The API 35 Robolectric test opened Position from Home and navigation, expanded a card, exercised the three sections, verified pause and resume in SQLite and checked the closed filter. Inspected the 412 dp overview and scrolled risk view and the 360 dp compact layout with fixture data. Both debug APK assemblies passed. Lint reported 0 errors and 58 warnings. No physical device or authenticated broker test was run. Live execution remains disabled.

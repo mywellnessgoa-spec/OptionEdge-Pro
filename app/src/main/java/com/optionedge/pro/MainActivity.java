@@ -36,15 +36,15 @@ public class MainActivity extends Activity {
   void show(int i) {
     active = i;
     if(appStatus!=null)updateHeader();
-    shell.getChildAt(0).setVisibility(i==0 ? View.GONE : View.VISIBLE);
-    status.setVisibility(i==0 || i==4 ? View.GONE : View.VISIBLE);
+    shell.getChildAt(0).setVisibility(i==0 || i==7 ? View.GONE : View.VISIBLE);
+    status.setVisibility(i==0 || i==4 || i==7 ? View.GONE : View.VISIBLE);
     for (int j = 0; j < 8; j++) {
       ((View) screens[j].getParent()).setVisibility(j == i ? View.VISIBLE : View.GONE);
       nav[j].setTextColor(j == i ? accent : ink);
     }
     if (i == 0 && home != null) home.drawMarket();
     if (i == 2 && graph != null) refresh();
-    if (i == 7 && cards != null) render();
+    if(positions!=null){positions.header.setVisibility(i==7?View.VISIBLE:View.GONE);if(i==7)render();}
     if (i == 4 && analysis != null) analysis.render();
     if (i == 5 && draftTable != null) drawDrafts();
   }
@@ -427,8 +427,10 @@ public class MainActivity extends Activity {
     algoResult.setTextColor(ink);
     root.addView(algoResult);
     root = screens[7];
-    heading("Position", "NIFTY  /  Paper baskets  •  Broker read-only");
-    manager();
+    ledger=Ledger.get(this);
+    positions=new PositionPanel(this,root);
+    shell.addView(positions.header,shell.indexOfChild(pages));
+    root=positions.tools;
     heading("Broker & legacy journal", "Manual snapshot tools");
     button("Fetch Dhan positions", () -> brokerRead("positions"));
     button("Fetch Dhan orders", () -> brokerRead("orders"));
@@ -440,6 +442,7 @@ public class MainActivity extends Activity {
     positionResult.setTextColor(ink);
     root.addView(positionResult);
     paperView();
+    root=screens[7];
     refresh();
     show("com.optionedge.pro.MANAGER".equals(getIntent().getAction())?7:0);
   }
@@ -1526,8 +1529,7 @@ public class MainActivity extends Activity {
 
   // MANAGEMENT
   EditText cap, fee;
-  LinearLayout cards;
-  TextView monitoring;
+  PositionPanel positions;
   Ledger ledger;
 
   void warn(Exception ex) {
@@ -1727,166 +1729,25 @@ public class MainActivity extends Activity {
     }
   }
 
-  void manager() {
-    ledger = Ledger.get(this);
-    monitoring = cell("Stopped", accent);
-    root.addView(monitoring);
-    button("Start Dhan monitoring",()->{
-      if(client.length()==0||token.length()==0)show(3);else connect();
-    });
-    button(
-        "Emergency stop • pause all baskets",
-        () -> {
-          try {
-            getPreferences(0).edit().remove("armedExitPlan").apply();
-            LocalSession.disable(this);
-            stopService(new android.content.Intent(this, Monitor.class));
-            fetchSequence++;
-            ledger.pauseAll();
-            render();
-          } catch (Exception e) {
-            warn(e);
-          }
-        });
-    button("Import V9 plan", () -> pasteManagement());
-    button("Upload AI report / JSON", this::pickAiFile);
-    button("Review uploaded JSON", () -> deployApprovedPaper());
-    cards = new LinearLayout(this);
-    cards.setOrientation(LinearLayout.VERTICAL);
-    root.addView(cards);
+  void startMonitoring(){
+    if(client.length()==0 || token.length()==0)show(3);
+    else connect();
   }
 
-  String rendered = "";
+  void emergencyStop(){
+    try{
+      getPreferences(0).edit().remove("armedExitPlan").apply();
+      LocalSession.disable(this);
+      stopService(new android.content.Intent(this, Monitor.class));
+      fetchSequence++;
+      ledger.pauseAll();
+      render();
+      Toast.makeText(this,"Monitoring stopped · open paper baskets paused",Toast.LENGTH_LONG).show();
+    }catch(Exception e){warn(e);}
+  }
 
-  void render() {
-    try {
-      monitoring.setText("Monitor • " + Monitor.message);
-      List<JSONObject> all = ledger.list();
-      long now = System.currentTimeMillis();
-      StringBuilder fingerprint = new StringBuilder(all.toString());
-      for (JSONObject basket : all) {
-        fingerprint.append(now - basket.optLong("last") > 15000)
-            .append(now >= basket.optLong("planExpiresAt", Long.MAX_VALUE));
-      }
-      String state = fingerprint.toString();
-      java.text.SimpleDateFormat ist =
-          new java.text.SimpleDateFormat("dd MMM yyyy HH:mm:ss 'IST'", Locale.US);
-      ist.setTimeZone(TimeZone.getTimeZone("Asia/Kolkata"));
-      if (state.equals(rendered)) return;
-      cards.removeAllViews();
-      LinearLayout old = root;
-      root = cards;
-      try {
-        if (all.isEmpty())
-          label("No V9 baskets. Export a request from Builder, then import the AI response.");
-        for (JSONObject s : all) {
-          String id = s.getString("id");
-          boolean paused = s.optBoolean("paused");
-          JSONObject p = s.getJSONObject("plan");
-          heading(
-              s.getString("expiry") + "  /  " + id.substring(0, 6) + "  •  v" + s.getInt("version"),
-              s.getString("status")
-                  + (paused ? "  •  Paused" : "")
-                  + "  •  "
-                  + s.optString("notice"));
-          root.addView(
-              cell(
-                  s.has("net")
-                      ? String.format(
-                          Locale.US,
-                          "Net ₹%+.2f   Peak ₹%.2f",
-                          s.getDouble("net"),
-                          s.getDouble("peak"))
-                      : "Awaiting first snapshot",
-                  s.optDouble("net", 0) < 0 ? 0xfffb7185 : 0xff34d399));
-          label(
-              "Realized ₹"
-                  + s.getDouble("realized")
-                  + "   Costs ₹"
-                  + s.getDouble("costs")
-                  + "\nLoss ₹"
-                  + p.getDouble("maxLoss")
-                  + "   Target ₹"
-                  + p.getDouble("targetProfit")
-                  + "\nCurrent exit floor ₹"
-                  + Book.floor(p, s.getDouble("peak"))
-                  + "  •  Original cap ₹"
-                  + s.getDouble("maxCumulativeLoss")
-                  + "\nSteps "
-                  + s.getInt("step")
-                  + " / "
-                  + p.getJSONArray("rules").length()
-                  + (s.getLong("last") == 0 ? "" : "   •   " + ist.format(new Date(s.getLong("last")))));
-          for (int j = 0; j < s.getJSONArray("legs").length(); j++) {
-            JSONObject l = s.getJSONArray("legs").getJSONObject(j);
-            label(Book.units(l) + " × " + Book.key(l) + "   @ ₹" + l.getDouble("premium"));
-          }
-          if ("OPEN".equals(s.getString("status"))) {
-            long last = s.getLong("last");
-            label("PAPER • " + (last == 0 ? "No quote" : last > now || now - last > 15000
-                ? "Stale quote" : "Recent snapshot"));
-            if (s.has("planExpiresAt")) {
-              long end = s.getLong("planExpiresAt");
-              label((now >= end ? "Rolls paused • plan expired " : "Plan expires ")
-                  + ist.format(new Date(end)));
-            }
-            if (s.has("net")) {
-              double net = s.getDouble("net");
-              label(String.format(Locale.US, "Drawdown ₹%.2f • Distance to loss limit ₹%.2f",
-                  s.getDouble("peak") - net, Math.max(0, p.getDouble("maxLoss") + net)));
-            }
-            label(ExpiryRisk.describe(s));
-            JSONObject nextRule = p.getJSONArray("rules").optJSONObject(s.getInt("step"));
-            if (nextRule != null)
-              label("Next roll condition • " + nextRule.getString("when") + " "
-                  + nextRule.getDouble("level"));
-            button(
-                paused ? "Resume basket" : "Pause basket",
-                () -> {
-                  try {
-                    ledger.pause(id, !paused);
-                    render();
-                  } catch (Exception e) {
-                    warn(e);
-                  }
-                });
-            button("Reanalyse • share current position", () -> requestPlan(s));
-            button("Stress test / compare next roll", () -> lab(s));
-            if (!paused && s.has("quotes") && s.getJSONObject("quotes").has("ids"))
-              button("Dhan sandbox • rehearse entry", () -> rehearse(s));
-            button(
-                "Close basket at fresh snapshot",
-                () ->
-                    new AlertDialog.Builder(this)
-                        .setTitle("Close simulated basket?")
-                        .setPositiveButton("Close", (d, w) -> closeBasket(s))
-                        .setNegativeButton("Cancel", null)
-                        .show());
-          }
-          button(
-              "Plan versions & fills",
-              () -> {
-                try {
-                  new AlertDialog.Builder(this)
-                      .setTitle("Audit • " + id.substring(0, 6))
-                      .setMessage(
-                          s.getJSONArray("events").toString(2)
-                              + "\n"
-                              + s.getJSONArray("versions").toString(2))
-                      .setPositiveButton("Done", null)
-                      .show();
-                } catch (Exception e) {
-                  warn(e);
-                }
-              });
-        }
-        rendered = state;
-      } finally {
-        root = old;
-      }
-    } catch (Exception e) {
-      warn(e);
-    }
+  void render(){
+    if(positions!=null)positions.refresh();
   }
 
   void rehearse(JSONObject basket) {

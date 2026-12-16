@@ -101,6 +101,13 @@ public class PreviewTest {
      JSONObject r=new JSONObject(draft.toString()).put("id","basket-"+i)
          .put("strategyName",i==0?"Iron Condor":"Bull Call Spread");
      JSONObject plan=new JSONObject(proposal.getJSONObject("plan").toString()).put("strategyId",r.getString("id"));
+     plan.getJSONObject("riskLimits").put("targetProfit",3000);
+     if(i==1){
+       JSONArray pair=r.getJSONArray("legs");
+       pair.remove(0);pair.remove(0);
+       pair.getJSONObject(0).put("side","BUY");
+       pair.getJSONObject(1).put("side","SELL");
+     }
      JSONObject state=Book.approve(r,plan,null,System.currentTimeMillis());
      long mark=System.currentTimeMillis();
      state.put("net",i==0?1600:850).put("peak",i==0?1600:850).put("last",mark);
@@ -120,8 +127,26 @@ public class PreviewTest {
    Assert.assertEquals("Position",a.nav[7].getText().toString());
    find(a.home,"Position  ›").performClick();
    Assert.assertEquals(7,a.active);
-   Assert.assertNotNull(find(a.screens[7],"Position"));
+   Assert.assertNotNull(find(a.positions.header,"Position"));
    renderHome(a,w,h,"Position");
+   find(a.screens[7],"Details  ▾").performClick();
+   Assert.assertNotNull(find(a.screens[7],"Current legs · simulated entry premiums"));
+   find(a.screens[7],"Risk").performClick();
+   Assert.assertNotNull(find(a.screens[7],"Next trigger"));
+   renderHome(a,a.dp(360),a.dp(740),"PositionCompact");
+   android.widget.ScrollView positionsScroll=(android.widget.ScrollView)a.screens[7].getParent();
+   positionsScroll.scrollTo(0,a.dp(270));
+   renderHome(a,w,h,"PositionRisk");
+   positionsScroll.scrollTo(0,0);
+   find(a.screens[7],"History").performClick();
+   Assert.assertNotNull(find(a.screens[7],"All plan versions & fills  ›"));
+   find(a.screens[7],"Pause").performClick();
+   Assert.assertTrue(a.ledger.read("basket-0").getBoolean("paused"));
+   find(a.screens[7],"Resume").performClick();
+   Assert.assertFalse(a.ledger.read("basket-0").getBoolean("paused"));
+   find(a.screens[7],"Closed  0").performClick();
+   Assert.assertNotNull(find(a.screens[7],"No closed baskets"));
+   find(a.screens[7],"Open  2").performClick();
    a.nav[0].performClick();
    a.nav[7].performClick();
    Assert.assertEquals(7,a.active);
