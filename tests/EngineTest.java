@@ -65,6 +65,23 @@ public class EngineTest {
             .put("rules", new JSONArray().put(rule));
     JSONObject response = new JSONObject().put("snapshotId", "A").put("management", plan);
     JSONObject a = Book.approve(req, response, null, 2);
+    ok(ExpiryRisk.describe(a).contains("₹102") && ExpiryRisk.describe(a).contains("110.20"));
+    JSONObject shortCall = leg("CE").put("side", "SELL").put("premium", 10);
+    JSONObject naked = new JSONObject(req.toString()).put("legs", new JSONArray().put(shortCall));
+    reject(() -> Book.approve(naked, response, null, 2));
+    JSONObject spread = new JSONObject(naked.toString());
+    spread.getJSONArray("legs").put(leg("CE").put("strike", 120).put("premium", 3));
+    String risk = ExpiryRisk.describe(Book.approve(spread, response, null, 2));
+    ok(risk.contains("₹134") && risk.contains("106.60"));
+    JSONObject unsafe = new JSONObject(response.toString());
+    unsafe.getJSONObject("management").getJSONArray("rules").getJSONObject(0)
+        .put("legs", new JSONArray().put(leg("CE").put("side", "SELL")));
+    reject(() -> Book.approve(req, unsafe, null, 2));
+    reject(() -> Book.approve(req, new JSONObject(response.toString()).put("action", "BUY"), null, 2));
+    ok(ExpiryRisk.beforeClose("1970-01-01", 35999999));
+    ok(!ExpiryRisk.beforeClose("1970-01-01", 36000000));
+    ok(!ExpiryRisk.beforeClose("2030-02-30", 0));
+    System.out.println("PASS expiry cutoff, bounded spread, fees, breakevens, naked entry/roll and unknown action rejection");
     reject(() -> Book.approve(req, response, null, 1900000));
     reject(
         () ->
@@ -158,6 +175,7 @@ public class EngineTest {
                 "42",
                 new JSONObject()
                     .put("last_price", 12)
+                    .put("depth", new JSONObject("{\"buy\":[{\"price\":11,\"quantity\":10}],\"sell\":[{\"price\":13,\"quantity\":10}]}"))
                     .put("last_trade_time", "13/11/2026 15:29:59"))
             .put(
                 "43",
@@ -167,7 +185,16 @@ public class EngineTest {
     JSONObject verified = Feed.verified(source, ids, rows, now);
     ok(verified.getDouble("100CE") == 12 && !verified.has("100PE"));
     JSONObject current = Book.tick(a, verified, now, false);
-    ok(current.getDouble("net") == 18);
+    ok(current.getDouble("net") == 8);
+    JSONArray buys = new JSONArray().put(leg("CE"));
+    ok(Book.value(buys, verified, true) == 130);
+    buys.put(leg("CE"));
+    reject(() -> Book.value(buys, verified, true));
+    JSONObject crossed = new JSONObject(rows.toString());
+    crossed.getJSONObject("42").getJSONObject("depth").getJSONArray("buy")
+        .getJSONObject(0).put("price", 14);
+    ok(!Feed.verified(source, ids, crossed, now).has("100CE"));
+    System.out.println("PASS bid liquidation, ask entry, aggregate depth cap and crossed market rejection");
     reject(() -> Book.tick(a, Feed.verified(source, ids, rows, now - 1000), now, false));
     reject(() -> Book.tick(a, Feed.verified(source, ids, rows, now + 16000), now + 16000, false));
     JSONArray batch = Orders.batch(current, "demo");

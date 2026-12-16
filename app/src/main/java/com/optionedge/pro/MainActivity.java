@@ -1644,7 +1644,7 @@ public class MainActivity extends Activity {
               + " {when,level,maxDebit,legs}. when is spotAbove, spotBelow, netAbove or netBelow,"
               + " inclusive. maxDebit is signed INR new premium value minus old at market,"
               + " excluding fees. legs is the entire replacement using strike, type CE/PE, side"
-              + " BUY/SELL, quantity in units, no premium. Never increase gross units. Use empty"
+              + " BUY/SELL, quantity in units, no premium. Never increase gross units or leave calls uncovered. Use empty"
               + " rules for exits only. Include no extra management fields.\n"
               + req;
       android.content.Intent send =
@@ -1670,6 +1670,7 @@ public class MainActivity extends Activity {
               + preview.getString("expiry")
               + " • v"
               + preview.getInt("version")
+              + "\n" + ExpiryRisk.describe(preview)
               + "\nEntered premiums are simulated fills. Cost ₹"
               + preview.getDouble("fee")
               + " per leg per fill. Checks last trade times within 15 seconds. Illiquid legs can"

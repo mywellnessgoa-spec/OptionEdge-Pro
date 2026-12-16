@@ -12,7 +12,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: bash tests/run.sh
+      - run: bash tests/run.sh | tee engine-results.txt
+        shell: bash
       - run: gradle :app:assembleDebug :app:assembleDebugAndroidTest
       - uses: actions/upload-artifact@v4
         with:
@@ -22,6 +23,14 @@ jobs:
         with:
           name: OptionEdge-Pro-APK
           path: app/build/outputs/apk/debug/app-debug.apk
+      - run: gradle :app:testDebugUnitTest :app:lintDebug
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verification-reports
+          path: |
+            engine-results.txt
+            app/build/reports/
   emulator:
     needs: build
     runs-on: ubuntu-latest

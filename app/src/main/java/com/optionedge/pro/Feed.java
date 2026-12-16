@@ -74,7 +74,7 @@ final class Feed {
             .put("expiry", source.getString("expiry"))
             .put("structure", source.getJSONObject("structure"))
             .put("ids", ids);
-    JSONObject times = new JSONObject();
+    JSONObject times = new JSONObject(), depth = new JSONObject();
     java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.US);
     f.setTimeZone(TimeZone.getTimeZone("Asia/Kolkata"));
     f.setLenient(false);
@@ -89,11 +89,27 @@ final class Feed {
           || when.getTime() > now
           || now - when.getTime() > 15000) continue;
       if (row.opt("last_price") instanceof Number && row.optDouble("last_price") > 0) {
+        JSONObject book = row.optJSONObject("depth");
+        if (book == null) continue;
+        JSONArray buys = book.optJSONArray("buy"), sells = book.optJSONArray("sell");
+        if (buys == null || sells == null) continue;
+        JSONObject bid = buys.optJSONObject(0), ask = sells.optJSONObject(0);
+        if (bid == null || ask == null) continue;
+        try {
+          if (Book.positive(bid, "price") > Book.positive(ask, "price")) continue;
+          for (JSONObject side : new JSONObject[] {bid, ask}) {
+            double qty = Book.positive(side, "quantity");
+            Book.check(qty == Math.rint(qty), "Invalid depth");
+          }
+        } catch (JSONException | IllegalArgumentException invalid) {
+          continue;
+        }
+        depth.put(key, new JSONObject().put("bid", bid).put("ask", ask));
         out.put(key, row.getDouble("last_price"));
         times.put(key, when.getTime());
       }
     }
-    return out.put("times", times);
+    return out.put("times", times).put("depth", depth);
   }
 
   static JSONObject post(String client, String token, String path, JSONObject payload)

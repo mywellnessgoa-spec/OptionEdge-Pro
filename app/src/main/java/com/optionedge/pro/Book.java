@@ -105,6 +105,11 @@ final class Book {
         "Expired or unrelated request");
     check(response.toString().length() <= 24000, "V9 response exceeds 24,000 characters");
     response = new JSONObject(response.toString());
+    keys(response, "snapshotId rationale management");
+    check(response.get("snapshotId") instanceof String
+        && (!response.has("rationale") || response.get("rationale") instanceof String),
+        "Invalid response identity or rationale");
+    check(ExpiryRisk.beforeClose(request.getString("expiry"), now), "Invalid or expired contract");
     JSONObject p = response.getJSONObject("management");
     keys(p, "maxLoss targetProfit activation drawdown locks rules");
     ManagementRisk.Limits lim = limits(p);
@@ -144,6 +149,7 @@ final class Book {
             lim.activation > 0 && lim.activation <= peak && lim.drawdown <= prior.drawdown,
             "Cannot remove or loosen active trailing protection");
     }
+    check(ExpiryRisk.tail(s.getJSONArray("legs")) >= 0, "Unbounded short call exposure");
     JSONArray rules = p.getJSONArray("rules");
     check(rules.length() <= 12, "Too many steps");
     for (int i = 0; i < rules.length(); i++) {
@@ -158,6 +164,7 @@ final class Book {
       number(r, "maxDebit");
       check(
           validate(r.getJSONArray("legs"), false) <= s.getInt("capacity"), "Increased gross units");
+      check(ExpiryRisk.tail(r.getJSONArray("legs")) >= 0, "Unbounded roll exposure");
     }
     check(
         s.getJSONArray("versions").toString().length() + response.toString().length() < 200000,
@@ -167,10 +174,24 @@ final class Book {
   }
 
   static double value(JSONArray legs, JSONObject quotes, boolean fill) throws JSONException {
+    return value(legs, quotes, fill, new HashMap<>());
+  }
+
+  private static double value(JSONArray legs, JSONObject quotes, boolean fill,
+      Map<String, Integer> consumed) throws JSONException {
     double total = 0;
     for (int i = 0; i < legs.length(); i++) {
       JSONObject l = legs.getJSONObject(i);
       double price = positive(quotes, key(l));
+      if (quotes.has("times")) {
+        String side = (units(l) > 0) == fill ? "ask" : "bid";
+        JSONObject level = quotes.getJSONObject("depth").getJSONObject(key(l)).getJSONObject(side);
+        String bucket = key(l) + side;
+        int used = (consumed.containsKey(bucket) ? consumed.get(bucket) : 0) + Math.abs(units(l));
+        check(used <= positive(level, "quantity"), "Insufficient " + side + " depth for " + key(l));
+        consumed.put(bucket, used);
+        price = positive(level, "price");
+      }
       if (fill) l.put("premium", price);
       total += units(l) * price;
     }
@@ -210,7 +231,8 @@ final class Book {
     }
     JSONArray legs = s.getJSONArray("legs");
     double spot = positive(q, "spot");
-    double mark = value(legs, q, false),
+    Map<String, Integer> consumed = new HashMap<>();
+    double mark = value(legs, q, false, consumed),
         floating = mark - basis(legs),
         real = number(s, "realized"),
         fee = number(s, "fee");
@@ -237,12 +259,24 @@ final class Book {
       double x = when.startsWith("spot") ? spot : net, level = number(rule, "level");
       if (when.endsWith("Above") ? x < level : x > level) return s;
       JSONArray next = new JSONArray(rule.getJSONArray("legs").toString());
+      if (!ExpiryRisk.beforeClose(s.getString("expiry"), now) || ExpiryRisk.tail(next) < 0)
+        return s.put("notice", "Roll blocked: expired or unbounded");
       for (int j = 0; j < next.length(); j++)
         if (!q.has(key(next.getJSONObject(j))))
           return s.put("notice", "Roll waiting for fresh replacement prices");
-      double debit = value(next, q, true) - mark;
+      double debit;
+      try {
+        debit = value(next, q, true, consumed) - mark;
+      } catch (IllegalArgumentException | JSONException unavailable) {
+        return s.put("notice", "Roll waiting for executable depth");
+      }
       if (debit > number(rule, "maxDebit")) return s.put("notice", "Debit cap blocked adjustment");
-      double after = net - 2 * fee * next.length();
+      double after;
+      try {
+        after = net + value(next, q, false) - basis(next) - 2 * fee * next.length();
+      } catch (IllegalArgumentException | JSONException unavailable) {
+        return s.put("notice", "Roll blocked: insufficient liquidation depth");
+      }
       if (decision(p, after, peak, 0) == ManagementRisk.Action.HOLD) {
         reason = "ROLL";
         cost += fee * next.length();

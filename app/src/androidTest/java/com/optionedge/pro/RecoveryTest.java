@@ -87,7 +87,8 @@ public class RecoveryTest extends Instrumentation {
                   JSONObject quote =
                       new JSONObject()
                           .put("last_price", 130)
-                          .put("last_trade_time", f.format(new java.util.Date()));
+                          .put("depth", new JSONObject("{\"buy\":[{\"price\":130,\"quantity\":10}],\"sell\":[{\"price\":132,\"quantity\":10}]}"))
+                    .put("last_trade_time", f.format(new java.util.Date()));
                   return new JSONObject().put("NSE_FNO", new JSONObject().put("12", quote));
                 },
                 "2099-12-31",
