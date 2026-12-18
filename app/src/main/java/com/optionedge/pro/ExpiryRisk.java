@@ -41,6 +41,15 @@ final class ExpiryRisk {
     return result;
   }
 
+  static double maxLoss(JSONArray legs,double carry) throws JSONException {
+    if(tail(legs)<0)return Double.POSITIVE_INFINITY;
+    BigDecimal cash=BigDecimal.valueOf(carry);
+    BigDecimal low=payoff(legs,0,cash);
+    for(int i=0;i<legs.length();i++)
+      low=low.min(payoff(legs,legs.getJSONObject(i).getLong("strike"),cash));
+    return Math.max(0,low.negate().doubleValue());
+  }
+
   // Between consecutive strikes the payoff is linear. Check every kink and the final ray.
   static String describe(JSONObject s) throws JSONException {
     JSONArray legs = s.getJSONArray("legs");

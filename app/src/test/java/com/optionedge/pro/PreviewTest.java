@@ -55,7 +55,8 @@ public class PreviewTest {
    renderView(a.openPlanScreen.dialog.getWindow().getDecorView(),a.dp(412),a.dp(892),"AiReviewColdRestart");
    a.openPlanScreen.dialog.dismiss();
 
-   JSONObject active=a.ledger.approve(draft,plan,true);
+   JSONObject active=a.ledger.approve(draft,plan,false);
+   store(a,active);
    active.put("asOf",now).put("protocol","OptionEdge/2.0").put("requestId","request-warm")
        .put("snapshotId","snapshot-warm");
    JSONObject revision=new JSONObject(plan.toString()).put("requestId","request-warm")

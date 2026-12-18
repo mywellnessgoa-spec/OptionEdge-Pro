@@ -126,3 +126,9 @@ If the AI app offers Android sharing for its reply, share the JSON reply to **Op
 Use the same trusted distribution channel to update in place. Android requires the same package name and a compatible signing certificate. Settings → App update shows the installed version. OptionEdge does not install APKs itself. If Play Protect blocks an APK, keep Play Protect enabled and do not install the blocked file.
 
 Keep distributing through one signing channel. Workspace APKs signed by the same retained key can upgrade each other as the version code increases. Standard GitHub Actions debug artifacts can be signed by a different runner key. For in-place updates from CI, configure a persistent signing key through secure CI storage before distributing those builds. Never put the key or its password in GitHub source files.
+
+### Exchange execution restrictions
+
+Paper entries and exits require a verified NSE derivatives session, a matching expiry, current option quotes with executable depth, and valid Dhan contract lot sizes. The app refreshes public exchange status and the derivatives holiday calendar independently of the broker session. If verification is unavailable, execution stays blocked. Builder analysis and draft saving remain available after hours. Settings → Paper risk & capital includes optional per-unit paper slippage, applied to executable bids and asks.
+
+The session engine accepts special session windows from a verified schedule. The current public NSE holiday feed does not publish those windows, so this build blocks special sessions whose timing it cannot verify. Production broker submission remains disabled. The sandbox validates session, quotes, lot size and margin. Emergency stop remains available outside market hours and attempts cancellation for sandbox orders with a retained authenticated sandbox session.

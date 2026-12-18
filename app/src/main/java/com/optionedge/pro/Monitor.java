@@ -213,6 +213,7 @@ public class Monitor extends Service {
   }
 
   void poll(Feed.Source transport, int serial) {
+    MarketExecution.refresh(false);
     Ledger db = Ledger.get(this);
     try {
       Map<String, List<JSONObject>> groups = new TreeMap<>();
@@ -279,6 +280,11 @@ public class Monitor extends Service {
         report("Dhan snapshot · No unpaused baskets");
         return;
       }
+      MarketSessionManager.State session=MarketExecution.SESSION.status(ExecutionGuard.NSE);
+      if(!MarketSessionManager.open(session)){
+        report("Paper execution paused · "+session.name().replace('_',' '));
+        return;
+      }
       JSONObject q = Feed.load(source, date, groups.get(date));
       if (serial != generation || stopped) return;
       retrying = false;
@@ -300,6 +306,11 @@ public class Monitor extends Service {
                       + next.getDouble("net");
               getSystemService(NotificationManager.class)
                   .notify(s.getString("id"), 10, eventNotification(info));
+            }
+          } catch (ExecutionGuard.Rejected rejected) {
+            errors++;
+            if(rejected.code==ExecutionGuard.Code.PLAN_EXPIRED){
+              try{reviewNotice(s);}catch(Exception ignored){}
             }
           } catch (Exception ex) {
             errors++;

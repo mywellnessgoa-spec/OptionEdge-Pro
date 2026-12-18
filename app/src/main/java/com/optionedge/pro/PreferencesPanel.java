@@ -152,13 +152,14 @@ final class PreferencesPanel {
   }
 
   void risk() {
-    String[] keys = {"capital", "basket", "daily", "total", "adjustments"};
+    String[] keys = {"capital", "basket", "daily", "total", "adjustments", "slippage"};
     String[] titles = {
       "Starting paper capital · ₹ for returns",
       "Maximum planned loss per basket · ₹",
       "Daily net loss entry cutoff · ₹",
       "Combined open loss budgets · ₹",
-      "Maximum adjustments per basket · 0 to 12"
+      "Maximum adjustments per basket · 0 to 12",
+      "Paper slippage · ₹ per unit, each side"
     };
     EditText[] values = new EditText[keys.length];
     for (int i = 0; i < keys.length; i++) values[i] = number(keys[i], titles[i]);
@@ -175,7 +176,7 @@ final class PreferencesPanel {
               double n = Double.parseDouble(value);
               Book.check(
                   ManagementRisk.finite(n)
-                      && (i == 4 ? n >= 0 && n <= 12 && n == Math.rint(n) : n > 0 && n <= 1e9),
+                      && (i == 4 ? n >= 0 && n <= 12 && n == Math.rint(n) : i == 5 ? n >= 0 && n <= 100 : n > 0 && n <= 1e9),
                   "Check " + titles[i]);
             }
             e.putString(keys[i], value);

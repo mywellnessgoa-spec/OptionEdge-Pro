@@ -66,7 +66,27 @@ final class BuilderPlanScreen {
     scroll.addView(body);
     if(confirmed) {
       showPreflight();
-      ui.button(page,"Deploy paper",this::finish);
+      TextView reason=ui.label(page,"",13,0xffffcc71);
+      TextView button=ui.button(page,"Deploy paper",this::finish);
+      Runnable refresh=new Runnable(){
+        @Override public void run(){
+          if(!dialog.isShowing())return;
+          MarketSessionManager.State state=MarketExecution.SESSION.status(ExecutionGuard.NSE);
+          boolean stopped=MarketExecution.stopped(activity);
+          boolean open=MarketSessionManager.open(state)&&!stopped;
+          button.setEnabled(open);
+          button.setAlpha(open?1f:.45f);
+          reason.setText(stopped?"Emergency stop is active":open?"Fresh quotes will be checked"
+              :ExecutionGuard.CLOSED_MESSAGE);
+          button.postDelayed(this,1000);
+        }
+      };
+      boolean open=MarketSessionManager.open(MarketExecution.SESSION.status(ExecutionGuard.NSE))
+          &&!MarketExecution.stopped(activity);
+      button.setEnabled(open);
+      button.setAlpha(open?1f:.45f);
+      reason.setText(open?"Fresh quotes will be checked":ExecutionGuard.CLOSED_MESSAGE);
+      button.post(refresh);
     } else {
       String[] names={"Assessment","Rules","Adjustments"};
       TextView[] options=new TextView[names.length];

@@ -16,6 +16,8 @@ public class MainActivity extends Activity {
   AiReviewRepository aiReviews;
   AiReviewViewModel aiReviewModel;
   BuilderPlanScreen openPlanScreen;
+  private volatile Orders.Dhan sandboxBroker;
+  private volatile JSONArray sandboxOwned;
   java.io.File copyFile;
   LinearLayout root, shell, tabs, pages;
   LinearLayout[] screens = new LinearLayout[8];
@@ -25,7 +27,7 @@ public class MainActivity extends Activity {
   AnalysisPanel analysis;
   TextView payoffTab,buildTab,aiPlanTab,strategyChoice;
   LinearLayout builderChain, legEditor;
-  TextView builderNext,builderExpiry,aiSnapshot;
+  TextView builderNext,builderExpiry,aiSnapshot,marketStatus;
   LinearLayout aiLegs;
   TextView[] timePnl;
   int builderStage;
@@ -78,12 +80,23 @@ public class MainActivity extends Activity {
       nav[j].setTextColor(j == i ? accent : ink);
     }
     if(builderNext!=null)builderNext.setVisibility(i==1 && builderStage<2?View.VISIBLE:View.GONE);
+    if(i==1)renderMarketStatus();
     if (i == 0 && home != null) home.drawMarket();
     if (i == 2 && graph != null) refresh();
     if(positions!=null){positions.header.setVisibility(i==7?View.VISIBLE:View.GONE);if(i==7)render();}
     if (i == 4 && analysis != null) analysis.render();
     if(i==6 && signals!=null)signals.tick();
     if (i == 5 && draftTable != null) drawDrafts();
+  }
+
+  private void renderMarketStatus(){
+    if(marketStatus==null)return;
+    MarketSessionManager.State state=MarketExecution.SESSION.status(ExecutionGuard.NSE);
+    String next=MarketExecution.SESSION.nextSession(ExecutionGuard.NSE);
+    marketStatus.setText("NSE derivatives · "+state.name().replace('_',' ')
+        +(MarketSessionManager.open(state)?"":"\n"+ExecutionGuard.CLOSED_MESSAGE)
+        +(next.isEmpty()?"":"\nNext scheduled session · "+next));
+    marketStatus.setTextColor(MarketSessionManager.open(state)?SignalPanel.MINT:0xffffcc71);
   }
 
   void heading(String a, String b) {
@@ -292,6 +305,7 @@ public class MainActivity extends Activity {
       if(builderStage==0)payoffTab.performClick();else aiPlanTab.performClick();
     });
     workspaceSummary = builderUi.label(root, "", 14, SignalPanel.SUB);
+    marketStatus = builderUi.label(root,"",13,accent);
     legTable = new LinearLayout(this);
     legTable.setOrientation(LinearLayout.VERTICAL);
     LinearLayout bar = new LinearLayout(this);
@@ -501,9 +515,8 @@ public class MainActivity extends Activity {
     workspaceMonitor.setTextColor(ink);
     root.addView(workspaceMonitor);
     button("Paper trade • approved plan required", () -> deployApprovedPaper());
-    button(
-        "Deploy live • unavailable",
-        () -> Toast.makeText(this, "Live submission locked • sandbox only", Toast.LENGTH_LONG).show());
+    button("Deploy live • unavailable", () -> {});
+    root.getChildAt(root.getChildCount()-1).setEnabled(false);
     button("Open Position", () -> show(7));
     label("Legacy snapshot controls");
     button("Validate paper exit plan", this::validateExitPlan);
@@ -1261,38 +1274,11 @@ public class MainActivity extends Activity {
   }
 
   void evaluatePaperExit(long elapsed) {
-    android.content.SharedPreferences prefs = getPreferences(0);
-    if (!prefs.contains("armedExitPlan")) return;
-    try {
-      JSONObject plan = new JSONObject(prefs.getString("armedExitPlan", ""));
-      JSONObject position = new JSONObject(prefs.getString("paperActive", ""));
-      if (plan.getLong("opened") != position.getLong("opened"))
-        throw new Exception("Position mismatch");
-      double pnl = paperPnl(position);
-      double peak = Math.max(position.optDouble("peak", 0), pnl);
-      ManagementRisk.Action action =
-          ManagementRisk.evaluate(readLimits(plan), pnl, peak, elapsed, 15000);
-      if (action == ManagementRisk.Action.PAUSE_STALE)
-        throw new Exception("Delayed or invalid snapshot");
-      if (action == ManagementRisk.Action.HOLD) {
-        position.put("peak", peak);
-        prefs.edit().putString("paperActive", position.toString()).apply();
-      } else {
-        String history =
-            String.format(Locale.US, "%s • ₹%.2f before costs • peak ₹%.2f\n", action, pnl, peak);
-        prefs
-            .edit()
-            .remove("paperActive")
-            .remove("armedExitPlan")
-            .putString("paperHistory", history + prefs.getString("paperHistory", ""))
-            .apply();
-        status.append(" • Paper " + action);
-      }
-      paperView();
-      updateWorkspace();
-    } catch (Exception e) {
-      status.append(" • Paper exit skipped: " + e.getMessage());
-    }
+    if(elapsed>15000||legacyExecuting)return;
+    android.content.SharedPreferences prefs=getPreferences(0);
+    if(!prefs.contains("armedExitPlan"))return;
+    try{legacyExecute(new JSONObject(prefs.getString("paperActive","")),false,true);}
+    catch(Exception error){status.append(" · Paper exit paused");}
   }
 
   void drawLegs() {
@@ -1535,28 +1521,111 @@ public class MainActivity extends Activity {
 
   TextView positionResult; SignalPanel signals;
 
+  private boolean legacyExecuting;
+
+  private JSONObject legacyBasket(JSONObject position) throws Exception {
+    JSONArray rows=position.getJSONArray("legs"),contracts=new JSONArray();
+    for(int i=0;i<rows.length();i++){
+      JSONArray row=rows.getJSONArray(i);
+      contracts.put(new JSONObject().put("strike",row.getDouble(0)).put("premium",row.getDouble(1))
+          .put("quantity",row.getDouble(2)).put("type",row.getInt(3)==0?"CE":"PE")
+          .put("side",row.getDouble(4)>0?"BUY":"SELL"));
+    }
+    return new JSONObject().put("id","legacy-"+position.optLong("opened"))
+        .put("expiry",position.getString("expiry")).put("legs",contracts).put("step",0)
+        .put("plan",new JSONObject().put("rules",new JSONArray()));
+  }
+
   void paperOpen() {
     try {
-      if (legs.isEmpty()) throw new Exception("Add option legs first");
-      if (getPreferences(0).contains("paperActive"))
-        throw new Exception("Close existing paper position first");
-      JSONObject o = new JSONObject();
-      JSONArray a = new JSONArray();
-      for (double[] l : legs) {
-        JSONArray r = new JSONArray();
-        for (double x : l) r.put(x);
-        a.put(r);
+      Book.check(!getPreferences(0).contains("paperActive"),"Close the existing paper position first");
+      JSONArray rows=new JSONArray();
+      for(double[] leg:legs){
+        JSONArray row=new JSONArray();
+        for(double value:leg)row.put(value);
+        rows.put(row);
       }
-      o.put("legs", a);
-      o.put("expiry", expiry.getText().toString());
-      Book.check(n(spot)>0,"Load NIFTY data first"); o.put("entry", n(spot));
-      o.put("opened", System.currentTimeMillis());
-      getPreferences(0).edit().putString("paperActive", o.toString()).apply();
-      paperView();
+      JSONObject draft=new JSONObject().put("legs",rows).put("expiry",expiry.getText().toString())
+          .put("opened",System.currentTimeMillis()).put("fee",n(fee)).put("lossBudget",n(cap));
+      legacyExecute(draft,true,false);
+    }catch(Exception error){warn(error);}
+  }
+
+  private void legacyExecute(JSONObject position,boolean entry,boolean automatic) {
+    if(legacyExecuting)return;
+    String c=client.getText().toString(), t=token.getText().toString();
+    org.json.JSONObject basket;
+    try{
+      basket=legacyBasket(position);
+      MarketExecution.guard(this).requireSession(basket,null,"PAPER",
+          entry?"LEGACY_ENTRY":automatic?"LEGACY_AUTO_EXIT":"LEGACY_CLOSE",
+          (entry||automatic)&&MarketExecution.stopped(this));
+    }catch(Exception error){if(!automatic)warn(error);else status.append(" · Paper execution paused");return;}
+    legacyExecuting=true;
+    new Thread(()->{
+      try{
+        JSONObject q=Feed.load(c,t,position.getString("expiry"),Collections.singletonList(basket));
+        runOnUiThread(()->{
+          try{applyLegacyExecution(position,basket,q,entry,automatic);}
+          catch(Exception error){if(!automatic)warn(error);else status.append(" · Paper execution paused");}
+          finally{legacyExecuting=false;}
+        });
+      }catch(Exception error){runOnUiThread(()->{legacyExecuting=false;if(!automatic)warn(error);});}
+    },"legacy-paper-quotes").start();
+  }
+
+  private void applyLegacyExecution(JSONObject position,JSONObject basket,JSONObject q,boolean entry,
+      boolean automatic) throws Exception {
+    android.content.SharedPreferences prefs=getPreferences(0);
+    String action=entry?"LEGACY_ENTRY":automatic?"LEGACY_AUTO_EXIT":"LEGACY_CLOSE";
+    ExecutionGuard guard=MarketExecution.guard(this);
+    JSONArray contracts=basket.getJSONArray("legs");
+    guard.require(basket,q,contracts,"PAPER",action,(entry||automatic)&&MarketExecution.stopped(this),true,true);
+    JSONObject executable=new JSONObject(q.toString()).put("executionVerified",true)
+        .put("slippage",PreferencesPanel.limit(this,"slippage",0));
+    double feePerLeg=position.optDouble("fee",n(fee));
+    Book.check(ManagementRisk.finite(feePerLeg)&&feePerLeg>=0,"Invalid paper costs");
+    double costs=Book.times(feePerLeg,2*contracts.length());
+    if(entry){
+      Book.check(!prefs.contains("paperActive"),"Paper position already open");
+      Book.validate(contracts,true);
+      Book.value(contracts,executable,true);
+      double budget=Book.positive(position,"lossBudget");
+      double configured=PreferencesPanel.limit(this,"basket",Double.POSITIVE_INFINITY);
+      // The legacy journal does not participate in the account-level basket ledger.
+      boolean risk=Book.sum(budget,0)<=configured && ExpiryRisk.maxLoss(contracts,-costs)<=budget
+          && !ManagementRisk.finite(PreferencesPanel.limit(this,"daily",Double.POSITIVE_INFINITY))
+          && !ManagementRisk.finite(PreferencesPanel.limit(this,"total",Double.POSITIVE_INFINITY));
+      guard.require(basket,q,contracts,"PAPER",action,MarketExecution.stopped(this),risk,true);
+      for(int i=0;i<contracts.length();i++)position.getJSONArray("legs").getJSONArray(i)
+          .put(1,contracts.getJSONObject(i).getDouble("premium"));
+      position.put("entry",q.getDouble("spot")).put("lastExecutionQuote",q.getLong("time"));
+      prefs.edit().putString("paperActive",position.toString()).apply();
       show(7);
-    } catch (Exception e) {
-      Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show();
+    }else{
+      JSONObject current=new JSONObject(prefs.getString("paperActive",""));
+      Book.check(current.getLong("opened")==position.getLong("opened"),"Paper position changed");
+      Book.check(q.getLong("time")>current.optLong("lastExecutionQuote"),"Duplicate paper quote");
+      double pnl=Book.sum(Book.value(contracts,executable,false),-Book.basis(contracts),-costs);
+      if(automatic){
+        JSONObject plan=new JSONObject(prefs.getString("armedExitPlan",""));
+        Book.check(plan.getLong("opened")==position.getLong("opened"),"Paper plan changed");
+        double peak=Math.max(current.optDouble("peak",0),pnl);
+        ManagementRisk.Action result=ManagementRisk.evaluate(readLimits(plan),pnl,peak,0,15000);
+        if(result==ManagementRisk.Action.HOLD){
+          prefs.edit().putString("paperActive",current.put("peak",peak)
+              .put("lastExecutionQuote",q.getLong("time")).toString()).apply();
+          return;
+        }
+        action=result.name();
+      }
+      guard.require(basket,q,contracts,"PAPER",action,automatic&&MarketExecution.stopped(this),true,true);
+      prefs.edit().remove("paperActive").remove("armedExitPlan")
+          .putString("paperHistory",String.format(Locale.US,"%s • ₹%.2f net\n",action,pnl)
+              +prefs.getString("paperHistory","")).apply();
     }
+    paperView();
+    updateWorkspace();
   }
 
   double paperPnl(JSONObject o) throws Exception {
@@ -1607,32 +1676,12 @@ public class MainActivity extends Activity {
 
   void paperClose() {
     try {
-      JSONObject o = new JSONObject(getPreferences(0).getString("paperActive", ""));
-      double p = paperPnl(o);
-      new AlertDialog.Builder(this)
-          .setTitle("Close simulated position?")
-          .setMessage(String.format(Locale.US, "Snapshot P&L ₹%.2f before costs", p))
-          .setPositiveButton(
-              "Close paper trade",
-              (d, w) -> {
-                String h = getPreferences(0).getString("paperHistory", "");
-                getPreferences(0)
-                    .edit()
-                    .remove("paperActive")
-                    .remove("armedExitPlan")
-                    .putString(
-                        "paperHistory",
-                        String.format(Locale.US, "Closed %s • ₹%.2f\n", o.optString("expiry"), p)
-                            + h)
-                    .apply();
-                paperView();
-                updateWorkspace();
-              })
-          .setNegativeButton("Cancel", null)
-          .show();
-    } catch (Exception e) {
-      Toast.makeText(this, "No mark available: " + e.getMessage(), Toast.LENGTH_LONG).show();
-    }
+      JSONObject position=new JSONObject(getPreferences(0).getString("paperActive",""));
+      new AlertDialog.Builder(this).setTitle("Close paper position?")
+          .setMessage("Close using fresh bid and ask quotes after checking the exchange session.")
+          .setNegativeButton("Cancel",null)
+          .setPositiveButton("Close paper trade",(dialog,button)->legacyExecute(position,false,false)).show();
+    }catch(Exception error){warn(error);}
   }
 
   void brokerRead(String endpoint) {
@@ -1947,7 +1996,26 @@ public class MainActivity extends Activity {
     try {
       if(Arrays.asList("AI_RESEARCH_DRAFT","BUILDER_DRAFT").contains(request.optString("snapshotSource")))
         StrategyResearch.unchanged(request,editor(),n(cap),n(fee));
+      if(request.optInt("version")==0){
+        MarketExecution.guard(this).requireSession(request,null,"PAPER","ENTRY",MarketExecution.stopped(this));
+        JSONObject candidate=ledger.approve(request,response,false);
+        String c=client.getText().toString(), t=token.getText().toString();
+        new Thread(()->{
+          try{
+            JSONObject quotes=Feed.load(c,t,request.getString("expiry"),Collections.singletonList(candidate));
+            ledger.deploy(request,response,quotes);
+            runOnUiThread(()->finishPaperApproval(request,key));
+          }catch(Exception error){runOnUiThread(()->warn(error));}
+        },"paper-entry-quotes").start();
+        return;
+      }
       ledger.approve(request,response,true);
+      finishPaperApproval(request,key);
+    } catch(Exception error){warn(error);}
+  }
+
+  private void finishPaperApproval(JSONObject request,String key){
+    try{
       aiReviews.complete(request.getString("id"));
       getPreferences(0).edit().remove(key).apply();
       show(7);
@@ -1961,6 +2029,13 @@ public class MainActivity extends Activity {
   }
 
   void emergencyStop(){
+    MarketExecution.stop(this,true);
+    Orders.Dhan broker=sandboxBroker;
+    JSONArray owned=sandboxOwned;
+    if(broker!=null&&owned!=null)new Thread(()->{
+      try{broker.cancelOutstanding(owned);}
+      catch(Exception error){runOnUiThread(()->warn(new Exception("Sandbox cancellation could not be verified")));}
+    },"sandbox-cancel").start();
     try{
       getPreferences(0).edit().remove("armedExitPlan").apply();
       LocalSession.disable(this);
@@ -2011,7 +2086,8 @@ public class MainActivity extends Activity {
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton(
                         "Advance sandbox",
-                        (d, w) ->
+                        (d, w) -> {
+                          String clientId=client.getText().toString(), accessToken=token.getText().toString();
                             new Thread(
                                     () -> {
                                       try {
@@ -2022,8 +2098,21 @@ public class MainActivity extends Activity {
                                                     .toString()
                                                     .equals(batch.toString()),
                                             "Paused or changed basket");
-                                        String result =
-                                            Orders.progress(batch, ledger, new Orders.Dhan(key));
+                                        ExecutionGuard guard=MarketExecution.guard(this);
+                                        guard.requireSession(current,null,"SANDBOX","REHEARSE",MarketExecution.stopped(this));
+                                        JSONObject fresh=Feed.load(clientId,accessToken,current.getString("expiry"),
+                                            Collections.singletonList(current));
+                                        Orders.Dhan broker=new Orders.Dhan(key,(order,margin)->{
+                                          JSONObject latest=ledger.read(current.getString("id"));
+                                          boolean unchanged=latest!=null && !latest.optBoolean("paused")
+                                              && Orders.batch(latest,id).toString().equals(batch.toString());
+                                          guard.require(current,fresh,current.getJSONArray("legs"),"SANDBOX",
+                                              "REHEARSE",MarketExecution.stopped(this),unchanged,margin);
+                                        });
+                                        sandboxOwned=batch;
+                                        sandboxBroker=broker;
+                                        String result=Orders.progress(batch,ledger,broker);
+                                        if(MarketExecution.stopped(this))broker.cancelOutstanding(batch);
                                         runOnUiThread(
                                             () ->
                                                 new AlertDialog.Builder(this)
@@ -2035,7 +2124,7 @@ public class MainActivity extends Activity {
                                         runOnUiThread(() -> warn(e));
                                       }
                                     })
-                                .start())
+                                .start();})
                     .show();
               } catch (Exception e) {
                 warn(e);
@@ -2049,6 +2138,7 @@ public class MainActivity extends Activity {
     new Thread(
             () -> {
               try {
+                MarketExecution.guard(this).requireSession(s,null,"PAPER","MANUAL_CLOSE",false);
                 ledger.tick(
                     s, Feed.load(c, t, s.getString("expiry"), Collections.singletonList(s)), true);
                 runOnUiThread(this::render);
@@ -2063,6 +2153,7 @@ public class MainActivity extends Activity {
     try{
       String c=client.getText().toString().trim(),t=token.getText().toString().trim();
       LocalSession.save(this,c,t);
+      MarketExecution.stop(this,false);
       client.setText(c);token.setText(t);
       if(Build.VERSION.SDK_INT>=33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=android.content.pm.PackageManager.PERMISSION_GRANTED)
         requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},9);
@@ -2119,6 +2210,8 @@ public class MainActivity extends Activity {
         public void run() {
           LocalFiles.daily(MainActivity.this,false);
           updateHeader();
+          MarketExecution.refresh(false);
+          if(active==1)renderMarketStatus();
           if (active == 0) {syncHome();home.tick();}
           TvInbox.poll(MainActivity.this); if(active==6)signals.tick();
           if (active == 4) analysis.tick();
@@ -2129,6 +2222,7 @@ public class MainActivity extends Activity {
 
   protected void onResume() {
     super.onResume();
+    MarketExecution.refresh(true);
     restoreSession();
     getPreferences(0).edit().remove("aiHandoffPending").apply();
     LocalFiles.worker.execute(()->LocalFiles.prune(getApplicationContext()));

@@ -15,10 +15,14 @@ final class Ledger extends SQLiteOpenHelper implements Orders.Journal {
   }
 
   private final Context context;
+  private final ExecutionGuard execution;
 
-  private Ledger(Context c) {
+  private Ledger(Context c) { this(c,MarketExecution.guard(c)); }
+
+  Ledger(Context c,ExecutionGuard execution) {
     super(c, "management.db", null, 1);
     context = c;
+    this.execution=execution;
   }
 
   public void onCreate(SQLiteDatabase db) {
@@ -89,7 +93,17 @@ final class Ledger extends SQLiteOpenHelper implements Orders.Journal {
 
   synchronized JSONObject approve(JSONObject req, JSONObject res, boolean commit)
       throws JSONException {
-    JSONObject s = Book.approve(req, res, read(req.getString("id")), System.currentTimeMillis());
+    return approve(req,res,commit,null);
+  }
+
+  synchronized JSONObject deploy(JSONObject req,JSONObject res,JSONObject quotes) throws JSONException {
+    return approve(req,res,true,quotes);
+  }
+
+  private JSONObject approve(JSONObject req,JSONObject res,boolean commit,JSONObject quotes)
+      throws JSONException {
+    JSONObject old=read(req.getString("id"));
+    JSONObject s = Book.approve(req, res, old, System.currentTimeMillis());
     int used = 0;
     JSONArray history = s.getJSONArray("events");
     for (int i = 0; i < history.length(); i++)
@@ -122,6 +136,17 @@ final class Ledger extends SQLiteOpenHelper implements Orders.Journal {
             "Daily loss limit reached or incomplete marks");
       }
     }
+    if(commit&&old==null){
+      ExecutionGuard guard=execution;
+      JSONArray legs=s.getJSONArray("legs");
+      long now=guard.require(req,quotes,legs,"PAPER","ENTRY",MarketExecution.stopped(context),true,true);
+      JSONObject verified=executionQuotes(quotes);
+      Book.value(legs,verified,true);
+      double carry=-Book.times(s.getDouble("fee"),2*legs.length());
+      boolean within=ExpiryRisk.maxLoss(legs,carry)<=s.getDouble("maxCumulativeLoss");
+      guard.require(req,verified,legs,"PAPER","ENTRY",MarketExecution.stopped(context),within,true);
+      s.put("quotes",verified).put("entryFillAt",now);
+    }
     if (commit) save(s);
     return s;
   }
@@ -144,6 +169,11 @@ final class Ledger extends SQLiteOpenHelper implements Orders.Journal {
     save(s);
   }
 
+  private JSONObject executionQuotes(JSONObject quotes) throws JSONException {
+    double slippage=PreferencesPanel.limit(context,"slippage",0);
+    return new JSONObject(quotes.toString()).put("executionVerified",true).put("slippage",slippage);
+  }
+
   synchronized JSONObject tick(JSONObject prior, JSONObject q, boolean close) throws JSONException {
     JSONObject s = read(prior.getString("id"));
     Book.check(
@@ -152,7 +182,25 @@ final class Ledger extends SQLiteOpenHelper implements Orders.Journal {
             && s.optLong("changed") == prior.optLong("changed")
             && s.getInt("step") == prior.getInt("step"),
         "Basket changed");
-    JSONObject next = Book.tick(s, q, System.currentTimeMillis(), close);
+    ExecutionGuard guard=execution;
+    String requested=close?"MANUAL_CLOSE":"MONITOR";
+    guard.require(s,q,s.getJSONArray("legs"),"PAPER",requested,
+        !close&&MarketExecution.stopped(context),true,true);
+    if(!close&&System.currentTimeMillis()>=s.optLong("planExpiresAt",Long.MAX_VALUE))
+      guard.reject(ExecutionGuard.Code.PLAN_EXPIRED,"AI plan expired. Review the plan before resuming.",s,q,"PAPER",requested);
+    JSONObject quotes=executionQuotes(q);
+    JSONObject next = Book.tick(s, quotes, System.currentTimeMillis(), close,
+        nextLegs->guard.require(s,quotes,nextLegs,"PAPER","ADJUSTMENT",MarketExecution.stopped(context),true,true));
+    if(next.has("executionRejected")){
+      next.remove("executionRejected");
+      try{guard.reject(ExecutionGuard.Code.RISK_LIMIT_EXCEEDED,next.optString("notice"),s,q,"PAPER","ADJUSTMENT");}
+      catch(ExecutionGuard.Rejected recorded){}
+    }
+    if(next.getJSONArray("events").length()>s.getJSONArray("events").length()){
+      String action=next.getJSONArray("events").getJSONObject(s.getJSONArray("events").length()).optString("action",requested);
+      guard.require(s,q,s.getJSONArray("legs"),"PAPER",action,
+          !close&&MarketExecution.stopped(context),true,true);
+    }
     try {
       PaperArchive.record(s, next);
       ReviewPolicy.observe(next, q);

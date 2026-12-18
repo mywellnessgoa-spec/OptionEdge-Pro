@@ -217,6 +217,11 @@ final class Book {
         check(used <= positive(level, "quantity"), "Insufficient " + side + " depth for " + key(l));
         consumed.put(bucket, used);
         price = positive(level, "price");
+        if(quotes.optBoolean("executionVerified")){
+          double slip=quotes.optDouble("slippage",0);
+          price=sum(price,side.equals("ask")?slip:-slip);
+          check(price>0,"Slippage exceeds executable price");
+        }
       }
       if (fill) l.put("premium", price);
       total = sum(total, times(price, units(l)));
@@ -233,8 +238,15 @@ final class Book {
     return total;
   }
 
+  interface AdjustmentCheck { void validate(JSONArray legs); }
+
   static JSONObject tick(JSONObject original, JSONObject q, long now, boolean emergency)
       throws JSONException {
+    return tick(original,q,now,emergency,null);
+  }
+
+  static JSONObject tick(JSONObject original, JSONObject q, long now, boolean emergency,
+      AdjustmentCheck adjustment) throws JSONException {
     JSONObject s = new JSONObject(original.toString()), p = s.getJSONObject("plan");
     long t = q.getLong("time");
     check(
@@ -288,6 +300,10 @@ final class Book {
       double x = when.startsWith("spot") ? spot : net, level = number(rule, "level");
       if (when.endsWith("Above") ? x < level : x > level) return s;
       JSONArray next = new JSONArray(rule.getJSONArray("legs").toString());
+      if(adjustment!=null){
+        try{adjustment.validate(next);}
+        catch(ExecutionGuard.Rejected rejected){return s.put("notice",rejected.getMessage());}
+      }
       if (!ExpiryRisk.beforeClose(s.getString("expiry"), now) || ExpiryRisk.tail(next) < 0)
         return s.put("notice", "Roll blocked: expired or unbounded");
       for (int j = 0; j < next.length(); j++)
@@ -305,6 +321,12 @@ final class Book {
         after = sum(net, value(next, q, false), -basis(next), -times(fee, 2 * next.length()));
       } catch (IllegalArgumentException | JSONException unavailable) {
         return s.put("notice", "Roll blocked: insufficient liquidation depth");
+      }
+      if(q.optBoolean("executionVerified")){
+        double carry=sum(real,floating,-cost,-times(fee,2*next.length()));
+        if(ExpiryRisk.maxLoss(next,carry)>positive(s,"maxCumulativeLoss"))
+          return s.put("notice","Adjustment blocked by cumulative risk budget")
+              .put("executionRejected",ExecutionGuard.Code.RISK_LIMIT_EXCEEDED.name());
       }
       if (decision(p, after, peak, 0) == ManagementRisk.Action.HOLD) {
         reason = "ROLL";

@@ -8,6 +8,16 @@ import org.json.*;
 public class RecoveryTest extends Instrumentation {
   private String phase;
 
+  private static JSONObject executable(long time,double bid,double ask) throws Exception {
+    return new JSONObject().put("expiry","2099-12-31").put("time",time)
+        .put("spot",25100).put("25000CE",bid)
+        .put("ids",new JSONObject().put("25000CE",12))
+        .put("times",new JSONObject().put("25000CE",time))
+        .put("depth",new JSONObject().put("25000CE",new JSONObject()
+            .put("bid",new JSONObject().put("price",bid).put("quantity",20))
+            .put("ask",new JSONObject().put("price",ask).put("quantity",20))));
+  }
+
   @Override
   public void onCreate(Bundle args) {
     phase = args.getString("phase");
@@ -18,7 +28,13 @@ public class RecoveryTest extends Instrumentation {
   public void onStart() {
     Bundle out = new Bundle();
     try {
-      Ledger db = Ledger.get(getTargetContext());
+      MarketSessionManager sessions=new MarketSessionManager(new MarketSessionManager.Clock(){
+        public long wall(){return System.currentTimeMillis();}
+        public long elapsed(){return SystemClock.elapsedRealtime();}
+      },(exchange,date)->new MarketSessionManager.Day(false,true,0,1440));
+      sessions.verify(System.currentTimeMillis(),ExecutionGuard.NSE,true);
+      Ledger db=new Ledger(getTargetContext(),new ExecutionGuard(sessions,
+          (id,expiry,key)->10,(time,id,mode,action,status,quote,reason)->{}));
       long now = System.currentTimeMillis();
       if ("write".equals(phase)) {
         JSONObject leg =
@@ -33,7 +49,7 @@ public class RecoveryTest extends Instrumentation {
                 .put("version", 0)
                 .put("snapshotId", "test")
                 .put("asOf", now)
-                .put("maxCumulativeLoss", 1000)
+                .put("maxCumulativeLoss", 1500)
                 .put("fee", 1)
                 .put("expiry", "2099-12-31")
                 .put("legs", new JSONArray().put(leg));
@@ -48,8 +64,8 @@ public class RecoveryTest extends Instrumentation {
                         .put("activation", 200)
                         .put("drawdown", 100)
                         .put("rules", new JSONArray()));
-        JSONObject a = db.approve(req.put("id", "basket-A"), p, true);
-        db.approve(req.put("id", "basket-B"), p, true);
+        JSONObject a = db.deploy(req.put("id", "basket-A"), p, executable(now,100,100));
+        db.deploy(req.put("id", "basket-B"), p, executable(now,100,100));
         Book.check(db.reserve("test-order", "fixture"), "Reserve failed");
         db.update("test-order", "PARTIAL", 3);
         db.pause("basket-B", true);
@@ -104,17 +120,21 @@ public class RecoveryTest extends Instrumentation {
         JSONObject a = db.read("basket-A");
         Book.check(
             a.getDouble("peak") == 298 && db.read("basket-B").getBoolean("paused"), "lost state");
-        JSONObject q =
-            new JSONObject()
-                .put("expiry", "2099-12-31")
-                .put("time", now)
-                .put("spot", 25100)
-                .put("25000CE", 115);
+        JSONObject q=executable(now,115,116);
         try {
           db.tick(db.read("basket-B"), q, false);
           throw new AssertionError("paused tick");
         } catch (IllegalArgumentException expected) {
         }
+        sessions.verify(System.currentTimeMillis(),ExecutionGuard.NSE,false);
+        try{
+          db.tick(a,q,false);
+          throw new AssertionError("Closed market allowed a paper trailing exit");
+        }catch(ExecutionGuard.Rejected expected){
+          Book.check(expected.code==ExecutionGuard.Code.MARKET_CLOSED,"Unexpected session rejection");
+        }
+        Book.check(a.toString().equals(db.read("basket-A").toString()),"Closed session mutated the basket");
+        sessions.verify(System.currentTimeMillis(),ExecutionGuard.NSE,true);
         Book.check(
             "EXIT_TRAILING".equals(db.tick(a, q, false).getString("status")),
             "Missing trailing exit");

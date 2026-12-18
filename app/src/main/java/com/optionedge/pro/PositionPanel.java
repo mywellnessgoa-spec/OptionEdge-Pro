@@ -246,6 +246,7 @@ final class PositionPanel {
       StringBuilder key =
           new StringBuilder(all.toString()).append(state).append(PaperReview.day(now));
       JSONObject signal=TvInbox.latest(a);
+      key.append(MarketExecution.SESSION.status(ExecutionGuard.NSE)).append(MarketExecution.stopped(a));
       key.append(signal).append(TvInbox.status(a)).append(signal!=null && TvInbox.fresh(signal));
       for (PaperReview item : active) {
         if (item.state.optBoolean("paused")) paused++;
@@ -518,6 +519,11 @@ final class PositionPanel {
     if (focus)
       label(headline, "Switch basket", 13, CYAN, true, 0).setOnClickListener(v -> chooseBasket());
     if (!focus) label(headline, PaperArchive.money(net) + "   ›", 17, tint(net), true, 0);
+    if(open){
+      String operation=MarketExecution.monitoring(a,s);
+      label(box,operation.replace('_',' ')+(operation.equals("ACTIVE")?"":" · Last available P&L"),
+          12,operation.equals("ACTIVE")?GREEN:GOLD,false,0);
+    }
     label(
         head,
         "NIFTY  ·  "

@@ -32,9 +32,9 @@ final class Orders {
     JSONObject row = broker.find(id);
     if (row == null) {
       double margin = broker.margin(o), balance = broker.available();
-      Book.check(
-          ManagementRisk.finite(margin, balance) && margin >= 0 && balance >= margin,
-          "Insufficient margin");
+      boolean sufficient=ManagementRisk.finite(margin,balance)&&margin>=0&&balance>=margin;
+      if(broker instanceof Dhan)((Dhan)broker).verify.verify(o,sufficient);
+      Book.check(sufficient,"Insufficient margin");
       if (!log.reserve(id, o.toString())) return "RECONCILE";
       try {
         String ref = broker.place(o);
@@ -124,15 +124,23 @@ final class Orders {
     JSONObject call(String path, JSONObject body) throws Exception;
   }
 
+  interface SubmissionCheck { void verify(JSONObject order,boolean margin) throws Exception; }
+
   static final class Dhan implements Broker {
     final Transport transport;
+    private final SubmissionCheck verify;
 
-    Dhan(String token) {
-      this(new Sandbox(token));
+    Dhan(String token,SubmissionCheck verify) {
+      this(new Sandbox(token),verify);
     }
 
     Dhan(Transport t) {
-      transport = t;
+      this(t,(order,margin)->{});
+    }
+
+    Dhan(Transport t,SubmissionCheck verify) {
+      transport=t;
+      this.verify=java.util.Objects.requireNonNull(verify);
     }
 
     JSONObject call(String path, JSONObject body) throws Exception {
@@ -148,7 +156,7 @@ final class Orders {
 
       public JSONObject call(String path, JSONObject body) throws Exception {
         HttpURLConnection h =
-            (HttpURLConnection) new URL("https://sandbox.dhan.co/v2/" + path).openConnection();
+            (HttpURLConnection) new URL("https://sandbox.dhan.co/v2/" + (path.startsWith("cancel/")?"orders/"+path.substring(7):path)).openConnection();
         try {
           h.setConnectTimeout(5000);
           h.setReadTimeout(8000);
@@ -164,6 +172,7 @@ final class Orders {
               os.write(bytes);
             }
           }
+          if(body==null&&path.startsWith("cancel/"))h.setRequestMethod("DELETE");
           int status = h.getResponseCode();
           if (status == 404 && path.startsWith("orders/external/")) return null;
           if (status < 200 || status >= 300) throw new IOException("Broker HTTP " + status);
@@ -200,7 +209,25 @@ final class Orders {
       return Book.number(call("margincalculator", m), "totalMargin");
     }
 
+    void cancelOutstanding(JSONArray owned) throws Exception {
+      Exception failure=null;
+      for(int i=0;i<owned.length();i++){
+        try{
+          JSONObject expected=owned.getJSONObject(i);
+          JSONObject order=find(expected.getString("correlationId"));
+          if(order==null)continue;
+          String id=order.optString("orderId");
+          String status=order.optString("orderStatus");
+          if(id.matches("[A-Za-z0-9_-]{1,40}") &&
+              Arrays.asList("TRANSIT","PENDING","PART_TRADED","PARTIAL").contains(status))
+            call("cancel/"+id,null);
+        }catch(Exception error){failure=error;}
+      }
+      if(failure!=null)throw failure;
+    }
+
     public String place(JSONObject o) throws Exception {
+      verify.verify(o,true);
       return call("orders", o).getString("orderId");
     }
   }
