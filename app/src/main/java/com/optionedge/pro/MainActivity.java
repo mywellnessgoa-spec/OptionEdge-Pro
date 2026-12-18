@@ -566,16 +566,45 @@ public class MainActivity extends Activity {
   }
 
   void receivePlan(android.content.Intent intent) {
-    boolean shared = android.content.Intent.ACTION_SEND.equals(intent.getAction());
-    boolean opened = android.content.Intent.ACTION_VIEW.equals(intent.getAction());
-    if (!(shared || opened) || !"application/json".equals(intent.getType())) return;
-    android.net.Uri uri = opened ? intent.getData()
-        : intent.getParcelableExtra(android.content.Intent.EXTRA_STREAM);
-    if (uri != null && "content".equals(uri.getScheme())) {
-      show(1);
-      aiPlanTab.performClick();
-      importAiFile(uri);
-    }
+    if(intent==null)return;
+    boolean shared=android.content.Intent.ACTION_SEND.equals(intent.getAction());
+    boolean opened=android.content.Intent.ACTION_VIEW.equals(intent.getAction());
+    if(!shared&&!opened)return;
+    String mime=intent.getType();
+    if(!"application/json".equals(mime)&&!"text/plain".equals(mime)&&!"application/octet-stream".equals(mime))return;
+    setIntent(new android.content.Intent(this,MainActivity.class));
+    try {
+      android.net.Uri uri=opened?intent.getData():intent.getParcelableExtra(android.content.Intent.EXTRA_STREAM);
+      if(uri==null&&intent.getClipData()!=null&&intent.getClipData().getItemCount()>0)uri=intent.getClipData().getItemAt(0).getUri();
+      String raw;
+      if(uri!=null){
+        Book.check("content".equals(uri.getScheme()),"Unsupported file URI");
+        java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
+        try(java.io.InputStream in=getContentResolver().openInputStream(uri)){
+          Book.check(in!=null,"Cannot open shared file");
+          byte[] buf=new byte[4096];int n;
+          while((n=in.read(buf))!=-1){Book.check(out.size()+n<=96000,"Plan exceeds 96 KB");out.write(buf,0,n);}
+        }
+        raw=new String(out.toByteArray(),java.nio.charset.StandardCharsets.UTF_8);
+      }else{
+        CharSequence value=intent.getCharSequenceExtra(android.content.Intent.EXTRA_TEXT);
+        Book.check(value!=null,"No shared JSON");raw=value.toString();
+      }
+      Book.check(raw.getBytes(java.nio.charset.StandardCharsets.UTF_8).length<=96000,"Plan exceeds 96 KB");
+      raw=raw.trim();if(raw.startsWith("\uFEFF"))raw=raw.substring(1).trim();
+      if(raw.startsWith("```")&&raw.endsWith("```")){int newline=raw.indexOf('\n');Book.check(newline>=0,"Invalid JSON block");raw=raw.substring(newline+1,raw.length()-3).trim();}
+      JSONTokener parser=new JSONTokener(raw);Object parsed=parser.nextValue();
+      Book.check(parsed instanceof JSONObject&&parser.nextClean()==0,"Share a single JSON object");
+      JSONObject plan=(JSONObject)parsed;
+      Book.check("OptionEdge/2.0".equals(plan.optString("protocol"))&&"STRATEGY_MANAGEMENT".equals(plan.optString("kind")),"Unsupported management protocol");
+      for(String key:new String[]{"requestId","snapshotId","strategyId","planId"})Book.check(!plan.optString(key).trim().isEmpty(),"Missing "+key);
+      new AlertDialog.Builder(this).setTitle("Import shared management plan?")
+        .setMessage("Plan "+plan.optString("planId")+"\\nReview only. Existing strategy and execution validation still required.")
+        .setNegativeButton("Cancel",null).setPositiveButton("Import",(d,w)->{
+          getPreferences(0).edit().putString("unvalidatedAiDraft",plan.toString()).apply();
+          show(1);aiPlanTab.performClick();reviewManagement();
+        }).show();
+    }catch(Exception ex){new AlertDialog.Builder(this).setTitle("Shared plan rejected").setMessage(ex.getMessage()).setPositiveButton("OK",null).show();}
   }
 
   double payoff(double x) {
