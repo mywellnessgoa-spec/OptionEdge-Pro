@@ -69,6 +69,32 @@ jobs:
             sleep 3
             adb shell pidof com.optionedge.pro
             python3 tests/panels.py
+            adb shell cmd package query-activities --brief -a android.intent.action.SEND -t application/json | grep -q com.optionedge.pro
+            adb shell cmd package query-activities --brief -a android.intent.action.SEND -t text/plain | grep -q com.optionedge.pro
+            adb shell cmd package query-activities --brief -a android.intent.action.SEND -t application/octet-stream | grep -q com.optionedge.pro
+            adb shell am force-stop com.optionedge.pro
+            adb shell 'am start -W -n com.optionedge.pro/.MainActivity -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '\''{"protocol":"OptionEdge/2.0","kind":"STRATEGY_MANAGEMENT","requestId":"test-request","snapshotId":"test-snapshot","strategyId":"test-strategy","planId":"test-plan","riskLimits":{"maxLoss":1500,"targetProfit":1000},"rules":[]}'\'''
+            sleep 2
+            adb shell uiautomator dump /sdcard/window.xml
+            adb pull /sdcard/window.xml screenshots/share-cold.xml
+            grep -q 'Import shared management plan?' screenshots/share-cold.xml
+            python3 -c 'import xml.etree.ElementTree as E,re,subprocess; n=next(n for n in E.parse("screenshots/share-cold.xml").iter("node") if n.get("text","").strip().casefold()=="import" and n.get("clickable")=="true"); a,b,c,d=map(int,re.findall(r"\d+",n.get("bounds"))); subprocess.check_call(["adb","shell","input","tap",str((a+c)//2),str((b+d)//2)])'
+            sleep 2
+            adb shell uiautomator dump /sdcard/window.xml
+            adb pull /sdcard/window.xml screenshots/share-review.xml
+            grep -q 'Complete plan' screenshots/share-review.xml
+            adb shell input keyevent 4
+            adb shell am start -W -n com.optionedge.pro/.MainActivity -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT invalid-json
+            sleep 2
+            adb shell uiautomator dump /sdcard/window.xml
+            adb pull /sdcard/window.xml screenshots/share-invalid.xml
+            grep -q 'Shared plan rejected' screenshots/share-invalid.xml
+            adb shell input keyevent 4
+            adb shell 'am start -W -n com.optionedge.pro/.MainActivity -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '\''{"protocol":"OptionEdge/2.0","kind":"STRATEGY_MANAGEMENT","requestId":"test-request","snapshotId":"test-snapshot","strategyId":"test-strategy","planId":"test-plan","riskLimits":{"maxLoss":1500,"targetProfit":1000},"rules":[]}'\'''
+            sleep 2
+            adb shell uiautomator dump /sdcard/window.xml
+            adb pull /sdcard/window.xml screenshots/share-warm.xml
+            grep -q 'Import shared management plan?' screenshots/share-warm.xml
             adb logcat -d > screenshots/logcat.txt
             adb shell pidof com.optionedge.pro
             if grep -q 'FATAL EXCEPTION' screenshots/logcat.txt; then exit 1; fi
