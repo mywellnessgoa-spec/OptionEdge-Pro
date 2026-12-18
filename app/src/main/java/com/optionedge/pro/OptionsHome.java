@@ -13,6 +13,8 @@ final class OptionsHome extends LinearLayout {
       GREEN=0xff4af1af, RED=0xffff8593, LINE=0xff183451, PANEL=0xff0d2038;
   private final MainActivity a;
   private final LinearLayout market, positions;
+  private TextView signal;
+  private final LinearLayout signalCard, statusCard;
   private final TextView stamp,health;
   private OptionSnapshot data;
   private static final int AMBER=0xffffc24a;
@@ -30,25 +32,29 @@ final class OptionsHome extends LinearLayout {
     TextView brand=text(head,"» OptionEdge PRO",21,WHITE,true);
     brand.setGravity(Gravity.START);
     brand.setLayoutParams(new LayoutParams(0,-2,1));
-    icon(head,android.R.drawable.ic_popup_reminder,"Notification centre",this::inbox);
     icon(head,android.R.drawable.ic_menu_preferences,"Settings",this::settings);
-    LinearLayout mode=row(this);
-    text(mode,"Paper mode",14,WHITE,true).setGravity(Gravity.START);
-    stamp=text(mode,"",12,SUB,false);stamp.setGravity(Gravity.END);
-    health=text(this,"",13,SUB,true);
+    statusCard=column(this);
+    statusCard.setPadding(d(12),d(7),d(12),d(7));
+    health=text(statusCard,"",14,SUB,true);
     health.setOnClickListener(v->a.show(3));
-    line(this);
-    alert=column(this);
+    stamp=text(statusCard,"",12,SUB,false);
+    space(this,10);
     market=column(this);
+    market.setPadding(d(12),d(8),d(12),d(8));
+    market.setBackground(box(PANEL,LINE));
+    space(this,10);
     positions=column(this);
-    LinearLayout quick=row(this);
-    TextView ai=action(quick,"✧  AI strategy",()->{a.show(4);a.analysis.select(true);top(4);});
-    ai.setBackground(box(BLUE,BLUE));ai.setTextColor(NAVY);
-    action(quick,"Build manually",()->{a.buildTab.performClick();a.show(1);top(1);});
-    line(this);
-    title("Market overview");
-    actions("Market data",()->{a.show(4);a.analysis.select(false);top(4);},"Draft portfolios",()->a.show(5));
-    actions("Dhan settings",()->a.show(3),"Manual signals",()->a.show(6));
+    positions.setPadding(d(12),d(8),d(12),d(8));
+    positions.setBackground(box(PANEL,LINE));
+    alert=column(this);
+    signalCard=column(this);
+    signalCard.setBackground(box(PANEL,LINE));
+    signalCard.setPadding(d(12),d(5),d(12),d(5));
+    signal=text(signalCard,"",13,SUB,false);
+    signal.setOnClickListener(v->{a.show(6);top(6);});
+  }
+  private void space(LinearLayout parent,int height){
+    parent.addView(new View(a),new LayoutParams(-1,d(height)));
   }
   private static final int NAVY=0xff030e20;
   private void top(int i){((ScrollView)a.screens[i].getParent()).scrollTo(0,0);}
@@ -159,10 +165,12 @@ final class OptionsHome extends LinearLayout {
     OptionSnapshot s=match()?data:null;
     LinearLayout heading=row(market);
     text(heading,"NIFTY 50",18,WHITE,true).setGravity(Gravity.START);
-    boolean connected=a.client.length()>0 && a.token.length()>0;
-    TextView refresh=text(heading,connected?"Refresh  ↻":"Connect Dhan  ›",14,BLUE,true);
-    refresh.setGravity(Gravity.CENTER_VERTICAL|Gravity.END);refresh.setMinHeight(d(44));
-    refresh.setOnClickListener(v->{if(connected)a.fetch();else a.show(3);});
+    TextView expiryLabel=text(heading,dateLabel(a.expiry.getText().toString()),13,BLUE,true);
+    expiryLabel.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+    expiryLabel.setMinHeight(d(44));
+    expiryLabel.setOnClickListener(v->{
+      if(a.client.length()==0 || a.token.length()==0)a.show(3);else a.expiries();
+    });
     if(s!=null){
       LinearLayout quote=row(market);
       TextView price=text(quote,num(s.spot,"%,.2f"),30,WHITE,true);
@@ -173,15 +181,11 @@ final class OptionsHome extends LinearLayout {
         text(quote,num(change,"%+.2f%%"),16,change>=0?GREEN:RED,true);
       }
     }
-    LinearLayout date=row(market);
-    action(date,dateLabel(a.expiry.getText().toString()),a::expiries);
-    if(s==null)text(market,"Select an expiry to load a NIFTY snapshot. Manual inputs stay in Builder.",14,SUB,false);
-    else{
-      double vix=indexes==null?Double.NaN:indexes.optDouble("IndiaVIX");
-      metrics(new String[]{"India VIX","ATM IV","OI PCR"},num(vix,"%.2f"),num(s.iv,"%.2f%%"),num(s.pcr,"%.2f"));
-      if(ManagementRisk.finite(vix))
-        text(market,"VIX snapshot · "+format("dd MMM HH:mm:ss 'IST'").format(new Date(indexes.optLong("requestedAt"))),11,SUB,false);
-    }
+    if(s==null)text(market,"—",30,WHITE,true);
+    line(market);
+    double vix=indexes==null?Double.NaN:indexes.optDouble("IndiaVIX");
+    metrics(new String[]{"India VIX","ATM IV","OI PCR"},num(vix,"%.2f"),
+        s==null?"—":num(s.iv,"%.2f%%"),s==null?"—":num(s.pcr,"%.2f"));
     tick();
   }
 
@@ -190,7 +194,7 @@ final class OptionsHome extends LinearLayout {
     new android.app.AlertDialog.Builder(a).setTitle("OptionEdge settings")
       .setItems(new String[]{"Dhan market data","Broker connections","Paper risk & capital",
        (policy.adaptive?"Adaptive":"Fixed")+" reviews · "+policy.minutes+" min","Notifications",
-       "AI strategy preferences","Performance & trades","Data storage & backup","Display & privacy","Manual inputs"},(dlg,i)->{
+       "AI strategy preferences","Performance & trades","Data storage & backup","Display & privacy","TradingView signals"},(dlg,i)->{
         PreferencesPanel panel=new PreferencesPanel(a);
         switch(i){
           case 0:a.show(3);break;
@@ -202,7 +206,7 @@ final class OptionsHome extends LinearLayout {
           case 6:new Performance(a).show();break;
           case 7:Performance.menu(a);break;
           case 8:panel.appearance();break;
-          case 9:((ScrollView)getParent().getParent()).smoothScrollTo(0,getHeight());break;
+          case 9:a.show(6);top(6);break;
         }
       }).show();
   }
@@ -229,14 +233,8 @@ final class OptionsHome extends LinearLayout {
     dialog.setNegativeButton("Close",null).show();
   }
   private void review(PaperReview item){
-    new android.app.AlertDialog.Builder(a).setTitle(item.name+" · V"+item.state.optInt("version"))
-        .setMessage((item.reason.isEmpty()?subtitle(item):item.reason)+"\nNext trigger · "+item.trigger
-            +"\nPlan approved · "+clock(item.reviewed)
-            +(item.stale?"\nNo fresh mark. Refresh in Position before relying on P&L.":"")
-            +"\n\nExport the current paper basket for AI review, then import a fresh matching plan. Approval resets the review clock.")
-        .setPositiveButton("Export to AI",(d,i)->a.requestPlan(item.state))
-        .setNeutralButton("Import plan",(d,i)->a.pasteManagement())
-        .setNegativeButton("Position",(d,i)->a.show(7)).show();
+    a.show(7);
+    a.positions.openReview(item.id);
   }
   private void pair(LinearLayout p,String key,String value){
     LinearLayout r=row(p);
@@ -269,6 +267,11 @@ final class OptionsHome extends LinearLayout {
     }else line(positions);
   }
   void tick(){
+    if(signal!=null){
+      JSONObject last=TvInbox.latest(a);
+      signalCard.setVisibility(last==null?GONE:VISIBLE);
+      signal.setText(last==null?"":"TradingView · "+SignalPanel.clock(last.optLong("time"))+"  ›");
+    }
     long now=System.currentTimeMillis();
     long age=match()?now-data.fetched:Long.MAX_VALUE;
     boolean stale=age<0||age>15000;
@@ -280,7 +283,11 @@ final class OptionsHome extends LinearLayout {
     boolean verified=!stale && Monitor.verified(now,data.expiry);
     if(verified)connection="Live quotes";
     String engine=!Monitor.running?"Off":delayed?"Delayed":beat==0?"Starting":Monitor.retrying?"Retrying":Monitor.skipped?"Skipped marks":"Running";
-    health.setText("● Dhan · "+connection+"    /    Local engine · "+engine+"  ›");
+    boolean disconnected=a.client.length()==0 || a.token.length()==0;
+    health.setText("●  Paper  ·  Dhan "+connection.toLowerCase(Locale.US)+"  ·  Monitor "+engine.toLowerCase(Locale.US));
+    stamp.setText(disconnected?"Connect Dhan  ›":stamp.getText());
+    stamp.setOnClickListener(v->a.show(3));
+    statusCard.setBackground(box(stale?0xff241b2b:0xff0b282a,stale?0xff634052:0xff23605c));
     health.setTextColor(stale||Monitor.retrying||delayed||Monitor.skipped?AMBER:verified?GREEN:SUB);
     if(a.ledger==null)return;
     try{
@@ -303,6 +310,7 @@ final class OptionsHome extends LinearLayout {
       String nextFeatured=urgent?first.id:"";
       if(!nextFeatured.equals(featured)){featured=nextFeatured;if(urgent)expanded=null;}
       if(urgent){
+        space(alert,10);
         LinearLayout banner=column(alert);
         banner.setBackground(box(0xff2c2110,AMBER));
         banner.setPadding(d(12),d(7),d(12),d(7));
@@ -316,9 +324,6 @@ final class OptionsHome extends LinearLayout {
       LinearLayout title=row(positions);
       TextView heading=text(title,"Paper portfolio",20,WHITE,true);
       heading.setGravity(Gravity.START);((LayoutParams)heading.getLayoutParams()).weight=2;
-      TextView manager=text(title,"Position  ›",15,BLUE,true);
-      manager.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);manager.setMinHeight(d(44));
-      manager.setOnClickListener(v->a.show(7));
       line(positions);
       LinearLayout labels=row(positions),values=row(positions);
       text(labels,"Today’s P&L  ·  Calendar ›",13,BLUE,true).setOnClickListener(v->new Performance(a).show());
@@ -327,20 +332,10 @@ final class OptionsHome extends LinearLayout {
       text(values,""+reviews.size(),21,WHITE,true);
       if(incomplete || !ManagementRisk.finite(daily))
         text(positions,ManagementRisk.finite(daily)?"Last recorded marks · stale":"Daily marks incomplete",12,AMBER,false);
-      String month=PaperArchive.iso(PaperReview.day(now)).substring(0,7);
-      int days=0,wins=0;double total=0;boolean missing=false;
-      for(Map.Entry<Long,PaperArchive.Day> entry:PaperArchive.days(all).entrySet()){
-        if(!PaperArchive.iso(entry.getKey()).startsWith(month))continue;
-        PaperArchive.Day day=entry.getValue();
-        if(day.incomplete){missing=true;continue;}
-        days++;total=Book.sum(total,day.net);if(day.net>0)wins++;
-      }
-      if(days>0&&!missing){
-        TextView stats=text(positions,"Month   "+PaperArchive.money(total)+"     ·     Winning days   "+Math.round(wins*100.0/days)+"%",13,SUB,false);
-        stats.setOnClickListener(v->{Performance p=new Performance(a);p.tab=1;p.show();});
-      }
-      if(first==null)text(positions,"No open paper strategies",14,SUB,false);
-      for(PaperReview r:reviews)card(r,expanded==null?urgent && r==first:r.id.equals(expanded));
+      long due=0;
+      for(PaperReview item:reviews) if(item.priority>0) due++;
+      text(positions,reviews.isEmpty()?"No open baskets":due+" due for review",14,
+          due>0?AMBER:SUB,false);
     }catch(Exception e){
       current=Collections.emptyList();lastPositions="";alert.removeAllViews();
       positions.removeAllViews();text(positions,"Paper ledger unavailable",14,RED,false);

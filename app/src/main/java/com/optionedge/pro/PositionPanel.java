@@ -40,7 +40,7 @@ final class PositionPanel {
     header.setOrientation(LinearLayout.VERTICAL);
     header.setPadding(dp(16), dp(10), dp(16), dp(4));
     brand = row(header);
-    label(brand, "▴  OptionEdge", 17, WHITE, true, 1);
+    label(brand, "OptionEdge Pro", 20, WHITE, true, 1);
     action(brand, "•••", 0, CYAN, DARK, this::headerMenu).setContentDescription("Position options");
     LinearLayout title = row(header);
     overviewTitle = label(title, "Position", 26, WHITE, true, 1);
@@ -52,7 +52,8 @@ final class PositionPanel {
         "Emergency stop. Stop monitoring and pause all paper baskets immediately");
     monitor = label(header, "", 13, DIM, false, 0);
     monitor.setOnClickListener(v -> status());
-    monitor.setMinHeight(dp(36));
+    monitor.setPadding(dp(11),dp(7),dp(11),dp(7));
+    monitor.setMinHeight(dp(42));
     line(header);
     content = column(page);
     fold = row(page);
@@ -167,12 +168,12 @@ final class PositionPanel {
     new AlertDialog.Builder(a)
         .setTitle("Position options")
         .setItems(
-            new String[] {"Monitor status", "Import AI plan", "Performance", "Dhan connection"},
+            new String[] {"Monitor status", "Performance", "Dhan connection", "TradingView webhook"},
             (d, i) -> {
               if (i == 0) status();
-              if (i == 1) importPlan();
-              if (i == 2) new Performance(a).show();
-              if (i == 3) a.show(3);
+              if (i == 1) new Performance(a).show();
+              if (i == 2) a.show(3);
+              if (i == 3) a.show(6);
             })
         .show();
   }
@@ -191,19 +192,6 @@ final class PositionPanel {
             .setNeutralButton("Connection", (d, i) -> a.show(3));
     if (!Monitor.running) dlg.setPositiveButton("Start monitoring", (d, i) -> a.startMonitoring());
     dlg.show();
-  }
-
-  private void importPlan() {
-    new AlertDialog.Builder(a)
-        .setTitle("Manage AI plans")
-        .setItems(
-            new String[] {"Paste V9 plan", "Upload AI report / JSON", "Review uploaded JSON"},
-            (d, i) -> {
-              if (i == 0) a.pasteManagement();
-              else if (i == 1) a.pickAiFile();
-              else a.deployApprovedPaper();
-            })
-        .show();
   }
 
   private void redraw() {
@@ -240,7 +228,10 @@ final class PositionPanel {
             Locale.US,
             "●  Paper   ·   Dhan %s   ·   Monitor %s   ›",
             feed,
-            state.toLowerCase(Locale.US)));
+            state.toLowerCase(Locale.US)) + (Monitor.heartbeat>0
+                ? "\nLast check · "+time(Monitor.heartbeat,"HH:mm:ss 'IST'") : ""));
+    monitor.setBackground(bg(Monitor.running?0xff0b2529:0xff211c2c,
+        Monitor.running?0xff215250:0xff634052,12));
     monitor.setTextColor(
         !Monitor.running
             ? DIM
@@ -254,6 +245,8 @@ final class PositionPanel {
       boolean stale = false;
       StringBuilder key =
           new StringBuilder(all.toString()).append(state).append(PaperReview.day(now));
+      JSONObject signal=TvInbox.latest(a);
+      key.append(signal).append(TvInbox.status(a)).append(signal!=null && TvInbox.fresh(signal));
       for (PaperReview item : active) {
         if (item.state.optBoolean("paused")) paused++;
         if (item.priority > 0) due++;
@@ -337,6 +330,7 @@ final class PositionPanel {
             });
       }
       space(content, 12);
+      if (signal!=null) tradingView(signal);
       if (counts[filter] == 0) {
         LinearLayout empty = panel(LINE);
         label(
@@ -373,19 +367,6 @@ final class PositionPanel {
       } else
         for (PaperReview r : active)
           if (r.state.optBoolean("paused") == (filter == 1)) card(r.state, r, now);
-      LinearLayout actions = row(content);
-      action(
-          actions,
-          Monitor.running ? "Monitor status" : "Start monitoring",
-          1,
-          DARK,
-          CYAN,
-          () -> {
-            if (Monitor.running) status();
-            else a.startMonitoring();
-          });
-      space(actions, 8);
-      action(actions, "Import AI plan", 1, CYAN, BUTTON, this::importPlan);
       space(content, 12);
       timeline(all);
       signature = key.toString();
@@ -611,7 +592,7 @@ final class PositionPanel {
     LinearLayout commands = row(box);
     action(
         commands,
-        "AI review",
+        "Review plan",
         1,
         focus ? DARK : CYAN,
         focus ? CYAN : BUTTON,
@@ -800,7 +781,6 @@ final class PositionPanel {
                     .setPositiveButton("Done", null)
                     .show());
       }
-      action(row(box), "Import AI plan", 1, CYAN, BUTTON, this::importPlan);
       if (!s.optBoolean("paused") && s.has("quotes") && s.getJSONObject("quotes").has("ids"))
         action(row(box), "Dhan sandbox · rehearse entry", 1, DIM, BUTTON, () -> a.rehearse(s));
     } else {
@@ -914,19 +894,45 @@ final class PositionPanel {
     }
   }
 
+  private void tradingView(JSONObject x) {
+    LinearLayout card=panel(LINE);
+    label(card,"TradingView strategy",18,WHITE,true,0);
+    pair(card,"Reported position",x.optString("symbol")+" · "+x.optString("position").toUpperCase(Locale.US),CYAN);
+    pair(card,"Receiver",TvInbox.status(a),DIM);
+    label(card,"Position as of "+SignalPanel.clock(x.optLong("time"))+" · advisory",12,DIM,false,0);
+    space(card,8);
+    label(card,"Latest webhook signal",16,WHITE,true,0);
+    pair(card,x.optString("action").toUpperCase(Locale.US),
+        String.format(Locale.US,"%,.2f · %s interval",x.optDouble("price"),x.optString("interval")),CYAN);
+    label(card,SignalPanel.clock(x.optLong("time"))+(TvInbox.fresh(x)?" · Recent":" · Historical"),12,DIM,false,0);
+    action(row(card),"Webhook details",1,CYAN,BUTTON,()->a.show(6));
+  }
+
+  void openReview(String id) {
+    try {
+      JSONObject s=a.ledger.read(id);
+      Book.check(s!=null && "OPEN".equals(s.optString("status")), "Basket is no longer open");
+      select(id,0);
+      reviewMenu(s,new PaperReview(s,System.currentTimeMillis(),LocalSession.policy(a)));
+    } catch(Exception e){a.warn(e);}
+  }
+
   private void reviewMenu(JSONObject s, PaperReview r) {
-    new AlertDialog.Builder(a)
-        .setTitle(r.name + " · AI review")
-        .setMessage(
-            (r.reason.isEmpty() ? "Manual review" : r.reason)
-                + "\nNext trigger · "
-                + r.trigger
-                + (r.stale ? "\nQuotes are stale. Refresh before relying on P&L." : "")
-                + "\n\nShare the current basket, then import and approve the matching plan.")
-        .setPositiveButton("Share position", (d, w) -> a.requestPlan(s))
-        .setNeutralButton("Import plan", (d, w) -> importPlan())
-        .setNegativeButton("Cancel", null)
-        .show();
+    String id=s.optString("id");
+    new AlertDialog.Builder(a,android.R.style.Theme_Material_Dialog_Alert)
+        .setTitle(r.name+" · Review plan")
+        .setMessage("Active plan v"+s.optInt("version")+"\n"
+            +(r.reason.isEmpty()?"On-demand review":r.reason)
+            +"\nNext trigger · "+r.trigger
+            +"\nCurrent legs · "+s.optJSONArray("legs").length()
+            +"\nNet P&L · "+money(s.optDouble("net",Double.NaN))
+            +(r.stale?"\nQuotes are stale.":"")
+            +"\n\nShare the current basket snapshot. Import the returned JSON for this basket.")
+        .setPositiveButton("Share with AI",(d,w)->{
+          try{a.requestPlan(a.ledger.read(id));}catch(Exception e){a.warn(e);}
+        })
+        .setNeutralButton("Import revised JSON",(d,w)->a.pickAiFile(id))
+        .setNegativeButton("Close",null).show();
   }
 
   private final class Range extends View {

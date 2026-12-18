@@ -79,14 +79,16 @@ public class EngineTest {
     System.out.println("PASS research export allowlist, spread, Greeks, proposal binding, premiums and edit invalidation");
     JSONObject series=new JSONObject();
     for(int i=0;i<22;i++){
-      series.append("timestamp",1000+i*300).append("open",100+i).append("close",101+i)
+      series.append("timestamp",13500+i*300).append("open",100+i).append("close",101+i)
           .append("high",101+i).append("low",100+i);
     }
-    JSONObject tech=MarketResearch.technicals(series,5,7300000);
+    JSONObject tech=MarketResearch.technicals(series,5,19900000);
     ok(tech.getDouble("close")==121 && tech.getDouble("EMA20")==111.5
         && tech.getDouble("RSI14")==100 && Math.abs(tech.getDouble("ATR14")-1)<.00001);
-    series.getJSONArray("timestamp").put(1,1000);
-    reject(()->MarketResearch.technicals(series,5,7300000));
+    series.getJSONArray("timestamp").put(21,45000);
+    ok(MarketResearch.technicals(series,5,46000000).getDouble("close")==121);
+    series.getJSONArray("timestamp").put(1,13500);
+    reject(()->MarketResearch.technicals(series,5,19900000));
     JSONObject offline=MarketResearch.context((path,body)->{throw new IOException();},7300000);
     ok(offline.isNull("IndiaVIX") && offline.isNull("5m") && offline.isNull("15m"));
     System.out.println("PASS completed candle cutoff, EMA, RSI, ATR, duplicate rejection and offline context");

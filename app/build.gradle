@@ -1,5 +1,5 @@
 plugins { id 'com.android.application' version '8.7.3' }
-android { namespace 'com.optionedge.pro'; compileSdk 35; defaultConfig { testInstrumentationRunner 'com.optionedge.pro.RecoveryTest'; applicationId 'com.optionedge.pro'; minSdk 23; targetSdk 35; versionCode 9; versionName '9.0' } }
+android { namespace 'com.optionedge.pro'; compileSdk 35; defaultConfig { testInstrumentationRunner 'com.optionedge.pro.RecoveryTest'; applicationId 'com.optionedge.pro'; minSdk 23; targetSdk 35; versionCode 13; versionName '9.4' } }
 android.testOptions.unitTests.includeAndroidResources = true
 dependencies {
  testImplementation 'junit:junit:4.13.2'

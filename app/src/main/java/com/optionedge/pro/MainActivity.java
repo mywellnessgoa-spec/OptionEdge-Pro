@@ -20,7 +20,14 @@ public class MainActivity extends Activity {
   TextView status;
   OptionsHome home;
   AnalysisPanel analysis;
-  TextView payoffTab,buildTab;
+  TextView payoffTab,buildTab,aiPlanTab,strategyChoice;
+  LinearLayout builderChain, legEditor;
+  TextView builderNext,builderExpiry,aiSnapshot;
+  LinearLayout aiLegs;
+  TextView[] timePnl;
+  int builderStage;
+  SeekBar expirySlider;
+  TextView dteLabel;
   int active = 0;
 
   int dp(int n) {
@@ -35,22 +42,44 @@ public class MainActivity extends Activity {
 
   @Override public void onBackPressed(){
     if(active==7 && positions!=null && positions.back())return;
+    if(active==1 && builderStage>0){
+      if(builderStage==2)payoffTab.performClick();else buildTab.performClick();
+      return;
+    }
     super.onBackPressed();
+  }
+
+  private void styleBuilderTab(TextView tab, boolean selected) {
+    android.graphics.drawable.GradientDrawable surface = new android.graphics.drawable.GradientDrawable();
+    surface.setColor(selected ? accent : panel);
+    surface.setCornerRadius(dp(10));
+    tab.setBackground(surface);
+    tab.setSelected(selected);
+  }
+
+  private void openLegEditor() {
+    legEditor.setVisibility(View.VISIBLE);
+    legEditor.post(() -> {
+      android.graphics.Rect rect = new android.graphics.Rect(0, 0, legEditor.getWidth(), dp(130));
+      legEditor.requestRectangleOnScreen(rect, false);
+    });
   }
 
   void show(int i) {
     active = i;
     if(appStatus!=null)updateHeader();
-    shell.getChildAt(0).setVisibility(i==0 || i==7 ? View.GONE : View.VISIBLE);
-    status.setVisibility(i==0 || i==4 || i==7 ? View.GONE : View.VISIBLE);
+    shell.getChildAt(0).setVisibility(i==0 || i==1 || i==7 ? View.GONE : View.VISIBLE);
+    status.setVisibility(i==0 || i==1 || i==4 || i==6 || i==7 ? View.GONE : View.VISIBLE);
     for (int j = 0; j < 8; j++) {
       ((View) screens[j].getParent()).setVisibility(j == i ? View.VISIBLE : View.GONE);
       nav[j].setTextColor(j == i ? accent : ink);
     }
+    if(builderNext!=null)builderNext.setVisibility(i==1 && builderStage<2?View.VISIBLE:View.GONE);
     if (i == 0 && home != null) home.drawMarket();
     if (i == 2 && graph != null) refresh();
     if(positions!=null){positions.header.setVisibility(i==7?View.VISIBLE:View.GONE);if(i==7)render();}
     if (i == 4 && analysis != null) analysis.render();
+    if(i==6 && signals!=null)signals.tick();
     if (i == 5 && draftTable != null) drawDrafts();
   }
 
@@ -165,7 +194,7 @@ public class MainActivity extends Activity {
     shell.addView(brand);
     appStatus=brand;brand.setTextSize(14);brand.setOnClickListener(v->BrokerPanel.show(this));
     status = new TextView(this);
-    status.setText("NIFTY  /  Manual mode");
+    status.setText("NIFTY  /  Awaiting market data");
     status.setTextColor(ink);
     status.setPadding(dp(16), 0, dp(16), dp(8));
     shell.addView(status);
@@ -184,7 +213,7 @@ public class MainActivity extends Activity {
     tabs = new LinearLayout(this);
     tabs.setBackgroundColor(panel);
     shell.addView(tabs, new LinearLayout.LayoutParams(-1, dp(56)));
-    String[] names = {"Home", "Builder", "Risk", "Login", "Chain", "Drafts", "Algo", "Trades"};
+    String[] names = {"Home", "Builder", "Risk", "Login", "Chain", "Drafts", "Signals", "Trades"};
     for (int i = 0; i < 8; i++) {
       final int index = i;
       nav[i] = new Button(this);
@@ -227,9 +256,7 @@ public class MainActivity extends Activity {
     root = screens[0];
     home = new OptionsHome(this);
     root.addView(home);
-    heading("Manual inputs", "Builder only • does not change market quotes");
-    expiry = field("Expiry YYYY-MM-DD", "");
-    spot = field("Underlying spot", "25000");
+    expiry = new EditText(this); spot = new EditText(this);
     expiry.addTextChangedListener(new android.text.TextWatcher(){
       public void beforeTextChanged(CharSequence t,int i,int n,int m){}
       public void onTextChanged(CharSequence t,int i,int n,int m){}
@@ -239,27 +266,40 @@ public class MainActivity extends Activity {
         if(active==0)home.drawMarket();
       }
     });
-    button("Fetch NIFTY option chain", this::fetch);
-    button("Market analytics • PCR / max pain", this::marketStats);
     root = screens[3];
     button("Return to Home", () -> show(0));
     root = screens[1];
-    heading("Advanced Strategy Builder", "Single-expiry workspace • quantity in units");
-    label("Tap a leg to edit  •  Hold to remove");
-    workspaceSummary = new TextView(this);
-    workspaceSummary.setTextColor(ink);
-    workspaceSummary.setTextSize(18);
-    root.addView(workspaceSummary);
+    SignalPanel builderUi = new SignalPanel(this);
+    LinearLayout builderHeader = new LinearLayout(this);
+    builderHeader.setGravity(Gravity.CENTER_VERTICAL);
+    root.addView(builderHeader);
+    TextView back = builderUi.label(builderHeader,"‹",26,accent);
+    back.setMinWidth(dp(44));
+    back.setMinHeight(dp(48));
+    back.setContentDescription("Back");
+    back.setOnClickListener(v->{if(builderStage==0)show(0);else onBackPressed();});
+    TextView builderTitle = builderUi.label(builderHeader,"Build legs",24,ink);
+    builderTitle.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
+    TextView stage = builderUi.label(builderHeader,"1 OF 3",12,accent);
+    LinearLayout footer = new LinearLayout(this);
+    footer.setOrientation(LinearLayout.VERTICAL);
+    footer.setPadding(dp(16),dp(5),dp(16),dp(7));
+    shell.addView(footer,shell.indexOfChild(tabs));
+    builderNext=builderUi.button(footer,"Review payoff  ›",()->{
+      if(builderStage==0)payoffTab.performClick();else aiPlanTab.performClick();
+    });
+    workspaceSummary = builderUi.label(root, "", 14, SignalPanel.SUB);
     legTable = new LinearLayout(this);
     legTable.setOrientation(LinearLayout.VERTICAL);
-    root.addView(legTable);
     LinearLayout bar = new LinearLayout(this);
     root.addView(bar);
+    bar.setVisibility(View.GONE);
     LinearLayout content = new LinearLayout(this);
     content.setOrientation(LinearLayout.VERTICAL);
     root.addView(content);
     LinearLayout[] sections = new LinearLayout[4];
-    String[] titles = {"Build", "Payoff", "AI Plan", "Monitor"};
+    String[] titles = {"Build", "Payoff", "AI review", "Monitor"};
+    String[] stageTitles = {"Build legs", "Payoff & scenarios", "AI review", "Monitoring"};
     for (int j = 0; j < 4; j++) {
       final int index = j;
       TextView b = new TextView(this);
@@ -267,6 +307,7 @@ public class MainActivity extends Activity {
       b.setFocusable(true);
       if (j == 1) payoffTab = b;
       if (j == 0) buildTab = b;
+      if (j == 2) aiPlanTab = b;
       b.setMinWidth(0);
       b.setText(titles[j]);
       b.setPadding(0, 0, 0, 0);
@@ -274,7 +315,7 @@ public class MainActivity extends Activity {
       b.setSingleLine(true);
       b.setAllCaps(false);
       b.setTextColor(j==0 ? bg : ink);
-      b.setBackgroundColor(j==0 ? accent : panel);
+      styleBuilderTab(b,j==0);
       bar.addView(b, new LinearLayout.LayoutParams(0, dp(48), 1));
       sections[j] = new LinearLayout(this);
       sections[j].setOrientation(LinearLayout.VERTICAL);
@@ -286,15 +327,48 @@ public class MainActivity extends Activity {
               sections[k].setVisibility(k == index ? View.VISIBLE : View.GONE);
               TextView tab = (TextView)bar.getChildAt(k);
               tab.setTextColor(k==index ? bg : ink);
-              tab.setBackgroundColor(k==index ? accent : panel);
+              styleBuilderTab(tab,k==index);
             }
-            if (index == 1) refresh();
+            builderStage=index;
+            builderTitle.setText(stageTitles[index]);
+            stage.setText((index+1)+" OF 3");
+            builderNext.setText(index==0?"Review payoff  ›":"Send to AI  ›");
+            builderNext.setVisibility(active==1 && index<2?View.VISIBLE:View.GONE);
+            ((ScrollView)screens[1].getParent()).scrollTo(0,0);
+            if (index == 1) {
+              chartDays = Math.min(chartDays, remainingDays());
+              expirySlider.setMax((int) Math.ceil(remainingDays()));
+              expirySlider.setProgress((int) Math.round(chartDays));
+              dteLabel.setText(String.format(Locale.US, "%.1f days to expiry · model", chartDays));
+              refresh();
+            }
             if (index == 3) updateWorkspace();
           });
     }
     root = sections[0];
-    button("Choose from option chain", () -> show(4));
+    LinearLayout contract = compactBuilderCard(root);
+    LinearLayout instrument=new LinearLayout(this);
+    contract.addView(instrument);
+    TextView symbol=builderUi.label(instrument,"NIFTY 50",16,ink);
+    symbol.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
+    builderExpiry=builderUi.label(instrument,"Select expiry  ▾",14,accent);
+    builderExpiry.setOnClickListener(v->expiries());
+    LinearLayout buildStage=root;
+    root=contract;
     strategyCards();
+    root=buildStage;
+    builderChain = new LinearLayout(this);
+    builderChain.setOrientation(LinearLayout.VERTICAL);
+    root.addView(builderChain);
+    LinearLayout legsCard = compactBuilderCard(root);
+    builderUi.label(legsCard,"Strategy legs",19,ink);
+    legsCard.addView(legTable);
+    builderUi.button(legsCard,"+ Add leg",()->{ editing = -1; openLegEditor(); });
+    LinearLayout build = root;
+    legEditor = builderUi.card(build);
+    legEditor.setVisibility(View.GONE);
+    root = legEditor;
+    builderUi.label(root,"Edit contract",19,ink);
     label("Option type");
     type = spinner("CALL", "PUT");
     label("Transaction");
@@ -303,7 +377,7 @@ public class MainActivity extends Activity {
     premium = field("Premium", "100");
     qty = field("Quantity (units)", "65");
     button(
-        "Add leg",
+        "Save leg",
         () -> {
           try {
             double k = n(strike), p = n(premium), q = n(qty);
@@ -320,11 +394,14 @@ public class MainActivity extends Activity {
             if (editing >= 0 && editing < legs.size()) legs.set(editing, leg);
             else legs.add(leg);
             editing = -1;
+            legEditor.setVisibility(View.GONE);
             refresh();
           } catch (Exception e) {
             Toast.makeText(this, "Enter valid leg values", Toast.LENGTH_SHORT).show();
           }
         });
+    root = build;
+    button("Draft portfolios", () -> show(5));
     button("Save strategy", () -> save());
     button("Restore strategy", () -> restore());
     button(
@@ -335,11 +412,15 @@ public class MainActivity extends Activity {
           refresh();
         });
     root = sections[1];
+    LinearLayout payoffStage = root;
+    LinearLayout chartCard = compactBuilderCard(payoffStage);
+    builderUi.label(chartCard,"Projected P&L",19,ink);
+    builderUi.label(chartCard,"Selected DTE (solid) · Expiry (dashed)",12,SignalPanel.SUB);
     workspaceGraph = new Graph();
-    root.addView(workspaceGraph, new LinearLayout.LayoutParams(-1, dp(250)));
-    workspaceScenario = new TextView(this);
-    workspaceScenario.setTextColor(ink);
-    root.addView(workspaceScenario);
+    chartCard.addView(workspaceGraph, new LinearLayout.LayoutParams(-1, dp(196)));
+    root = compactBuilderCard(payoffStage);
+    workspaceScenario = builderUi.label(root,"",13,SignalPanel.SUB);
+    builderUi.label(root,"Spot shock",13,ink);
     SeekBar seek = new SeekBar(this);
     seek.setMax(2000);
     seek.setProgress(1000);
@@ -355,29 +436,63 @@ public class MainActivity extends Activity {
             updateWorkspace();
           }
         });
+    dteLabel = labelForDte();
+    expirySlider = new SeekBar(this);
+    expirySlider.setMax(365);
+    expirySlider.setProgress((int) chartDays);
+    root.addView(expirySlider);
+    expirySlider.setContentDescription("Days to expiry");
+    expirySlider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+      public void onStartTrackingTouch(SeekBar bar) {}
+      public void onStopTrackingTouch(SeekBar bar) {}
+      public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+        if (!fromUser) return;
+        chartDays = Math.min(value, remainingDays());
+        dteLabel.setText(String.format(Locale.US, "%.1f days to expiry · model", chartDays));
+        updateWorkspace();
+      }
+    });
+    builderUi.label(root,"Estimated P&L by DTE (₹)",17,ink);
+    timePnl = new TextView[3];
+    LinearLayout outcomes = new LinearLayout(this);
+    root.addView(outcomes);
+    for(int i=0;i<timePnl.length;i++)timePnl[i]=tableCell(outcomes,"—",ink,42);
+    button("Spot, IV & chart settings", this::chartSettings);
+    root = payoffStage;
     button("Compare price, IV, skew & time", () -> lab(null));
     button("Scenario matrix", () -> scenarioMatrix());
     button("Greeks and MTM", () -> analytics());
     root = sections[2];
+    LinearLayout aiStage = root;
+    root = compactBuilderCard(aiStage);
+    builderUi.label(root,"Export strategy",18,accent);
+    aiSnapshot=builderUi.label(root,"",13,SignalPanel.SUB);
+    aiLegs=new LinearLayout(this);
+    aiLegs.setOrientation(LinearLayout.VERTICAL);
+    root.addView(aiLegs);
+    LinearLayout assumptions=compactBuilderCard(root);
+    builderUi.label(assumptions,"Risk limits and costs",15,ink);
     String defaultLoss=getSharedPreferences("reviews",0).getString("basket","");
-    cap = field("Original maximum loss • INR", defaultLoss.isEmpty()?"1000":defaultLoss);
-    fee = field("Cost per leg per fill • INR", "20");
-    button("Review imported paper plan", this::deployApprovedPaper);
-    button("Export V9 management request", () -> requestPlan(null));
-    label("External AI • advisory analysis");
-    button("Share strategy with AI • complete proforma", () -> aiExchange("COMPLETE"));
-    button("Suitability and entry", () -> aiExchange("SUITABILITY"));
-    button("Adjustment plan", () -> aiExchange("ADJUSTMENT"));
-    button("Review / reanalyse", () -> aiExchange("REVIEW"));
-    button("Upload AI analysis file", () -> pickAiFile());
-    button("View imported report", () -> viewAiReport());
-    button("Input AI analysis / paste JSON", () -> pasteManagement());
-    button("Review complete management plan", () -> reviewManagement());
-    button("Paper trade • approved plan required", () -> deployApprovedPaper());
-    button(
-        "Deploy live • unavailable",
-        () -> Toast.makeText(this, "Live submission locked • sandbox only", Toast.LENGTH_LONG).show());
-    button("Validate paper exit plan", () -> validateExitPlan());
+    LinearLayout exportCard=root;
+    LinearLayout budgetRow = new LinearLayout(this);
+    assumptions.addView(budgetRow);
+    LinearLayout budgetColumn=new LinearLayout(this);
+    budgetColumn.setOrientation(LinearLayout.VERTICAL);
+    LinearLayout feeColumn=new LinearLayout(this);
+    feeColumn.setOrientation(LinearLayout.VERTICAL);
+    budgetRow.addView(budgetColumn,new LinearLayout.LayoutParams(0,-2,1));
+    budgetRow.addView(feeColumn,new LinearLayout.LayoutParams(0,-2,1));
+    root=budgetColumn;
+    cap = field("Loss budget (₹)", defaultLoss.isEmpty()?"1000":defaultLoss);
+    root=feeColumn;
+    fee = field("Cost per fill (₹)", "20");
+    root=exportCard;
+    builderUi.button(root,"Share strategy  ›",()->requestPlan(null));
+    root = compactBuilderCard(aiStage);
+    builderUi.label(root,"Import AI review",19,ink);
+    button("Choose plan JSON",this::pickAiFile);
+    builderUi.button(root,"Review plan  ›",this::deployApprovedPaper);
+    button("View imported report",this::viewAiReport);
     root = sections[3];
     workspaceMonitor = new TextView(this);
     workspaceMonitor.setTextColor(ink);
@@ -388,6 +503,7 @@ public class MainActivity extends Activity {
         () -> Toast.makeText(this, "Live submission locked • sandbox only", Toast.LENGTH_LONG).show());
     button("Open Position", () -> show(7));
     label("Legacy snapshot controls");
+    button("Validate paper exit plan", this::validateExitPlan);
     button("Refresh and evaluate paper plan", () -> fetch());
     button("Close paper position", () -> paperClose());
     button(
@@ -420,17 +536,7 @@ public class MainActivity extends Activity {
     root.addView(draftTable);
     drawDrafts();
     root = screens[6];
-    heading("NIFTY 5m • Strategy control", "Manual confirmed signal input • paper mode");
-    algoSignal = spinner("LONG", "SHORT");
-    algoEntry = field("Underlying entry", "25000");
-    algoSL = field("Stop distance", "100");
-    algoTP = field("Target distance", "350");
-    algoBE = field("Breakeven trigger", "70");
-    button("Evaluate current spot", () -> evaluateAlgo());
-    button("Save paper position from editor", () -> deployApprovedPaper());
-    algoResult = new TextView(this);
-    algoResult.setTextColor(ink);
-    root.addView(algoResult);
+    signals = new SignalPanel(this,root);
     root = screens[7];
     ledger=Ledger.get(this);
     positions=new PositionPanel(this,root);
@@ -450,11 +556,26 @@ public class MainActivity extends Activity {
     root=screens[7];
     refresh();
     show("com.optionedge.pro.MANAGER".equals(getIntent().getAction())?7:0);
+    receivePlan(getIntent());
   }
 
   protected void onNewIntent(android.content.Intent intent){
     super.onNewIntent(intent);
     if("com.optionedge.pro.MANAGER".equals(intent.getAction()))show(7);
+    else receivePlan(intent);
+  }
+
+  void receivePlan(android.content.Intent intent) {
+    boolean shared = android.content.Intent.ACTION_SEND.equals(intent.getAction());
+    boolean opened = android.content.Intent.ACTION_VIEW.equals(intent.getAction());
+    if (!(shared || opened) || !"application/json".equals(intent.getType())) return;
+    android.net.Uri uri = opened ? intent.getData()
+        : intent.getParcelableExtra(android.content.Intent.EXTRA_STREAM);
+    if (uri != null && "content".equals(uri.getScheme())) {
+      show(1);
+      aiPlanTab.performClick();
+      importAiFile(uri);
+    }
   }
 
   double payoff(double x) {
@@ -465,6 +586,7 @@ public class MainActivity extends Activity {
   }
 
   void refresh() {
+    drawBuilderChain();
     drawLegs();
     updateWorkspace();
     if (legs.isEmpty()) {
@@ -891,13 +1013,39 @@ public class MainActivity extends Activity {
     for (double[] l : legs) credit -= l[4] * l[1] * l[2];
     workspaceSummary.setText(
         String.format(Locale.US, "%d legs  •  Net premium ₹%.2f", legs.size(), credit));
+    if(aiSnapshot!=null) {
+      aiSnapshot.setText("NIFTY  ·  "+(expiry.length()==0?"No expiry selected":expiry.getText())
+          +"   ·   "+legs.size()+" legs");
+      aiLegs.removeAllViews();
+      if(!legs.isEmpty()){
+        LinearLayout headings=new LinearLayout(this);
+        aiLegs.addView(headings);
+        for(String label:new String[]{"Side","Contract","Premium","Units"})
+          tableCell(headings,label,SignalPanel.SUB,26);
+      }
+      for(double[] leg:legs){
+        LinearLayout row=new LinearLayout(this);
+        row.setBackgroundColor(0xff0b1d32);
+        aiLegs.addView(row);
+        tableCell(row,leg[4]>0?"BUY":"SELL",leg[4]>0?0xff83edbb:0xffffa39d,27);
+        tableCell(row,String.format(Locale.US,"%,.0f %s",leg[0],leg[3]==0?"CE":"PE"),ink,27);
+        tableCell(row,String.format(Locale.US,"%.2f",leg[1]),ink,27);
+        tableCell(row,String.format(Locale.US,"%.0f",leg[2]),ink,27);
+      }
+    }
     if (workspaceGraph != null) workspaceGraph.invalidate();
     if (workspaceScenario != null)
       try {
         double x = Math.max(0, n(spot) + workspaceMove);
-        workspaceScenario.setText(
-            String.format(
-                Locale.US, "Expiry scenario %.0f  •  P&L ₹%.2f before costs", x, payoff(x)));
+        workspaceScenario.setText(String.format(Locale.US,"Spot %,.0f  ·  IV %.1f%%  ·  Before costs",x,chartIv*100));
+        if(timePnl!=null){
+          double[] pnl={theoretical(x,remainingDays()),theoretical(x),payoff(x)};
+          String[] headings={"Today",String.format(Locale.US,"%.1f DTE",chartDays),"Expiry"};
+          for(int i=0;i<timePnl.length;i++){
+            timePnl[i].setText(headings[i]+String.format(Locale.US,"\n%+,.0f",pnl[i]));
+            timePnl[i].setTextColor(pnl[i]>=0?0xff83edbb:0xffffa39d);
+          }
+        }
       } catch (Exception ignored) {
       }
     if (workspaceMonitor != null)
@@ -1057,7 +1205,12 @@ public class MainActivity extends Activity {
       final int idx = i;
       double[] l = legs.get(i);
       LinearLayout row = new LinearLayout(this);
-      row.setBackgroundColor(panel);
+      android.graphics.drawable.GradientDrawable surface = new android.graphics.drawable.GradientDrawable();
+      surface.setColor(panel);
+      surface.setCornerRadius(dp(9));
+      row.setBackground(surface);
+      row.setGravity(Gravity.CENTER_VERTICAL);
+      row.setMinimumHeight(dp(36));
       String[] vals = {
         l[4] > 0 ? "BUY" : "SELL",
         String.format(Locale.US, "%.0f %s", l[0], l[3] == 0 ? "CE" : "PE"),
@@ -1091,7 +1244,7 @@ public class MainActivity extends Activity {
             qty.setText("" + l[2]);
             type.setSelection((int) l[3]);
             side.setSelection(l[4] > 0 ? 0 : 1);
-            Toast.makeText(this, "Edit fields then Add leg to replace", Toast.LENGTH_LONG).show();
+            openLegEditor();
           });
       legTable.addView(row);
     }
@@ -1216,10 +1369,32 @@ public class MainActivity extends Activity {
     }
   }
 
-  double theoretical(double x) {
+  TextView labelForDte() {
+    TextView title = new TextView(this);
+    title.setTextColor(ink);
+    title.setText("Days to expiry · model");
+    root.addView(title);
+    return title;
+  }
+
+  double remainingDays() {
+    try {
+      java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US);
+      f.setTimeZone(TimeZone.getTimeZone("Asia/Kolkata"));
+      return Math.max(0, (f.parse(expiry.getText() + " 15:30").getTime()
+          - System.currentTimeMillis()) / 86400000.0);
+    } catch (Exception e) {
+      return 0;
+    }
+  }
+
+  double theoretical(double x) { return theoretical(x, chartDays); }
+
+  double theoretical(double x, double days) {
+    if (days <= 0) return payoff(x);
     double p = 0;
     for (double[] l : legs)
-      p += l[4] * l[2] * (bs(x, l[0], chartIv, chartDays / 365, .06, (int) l[3]) - l[1]);
+      p += l[4] * l[2] * (bs(x, l[0], chartIv, days / 365, .06, (int) l[3]) - l[1]);
     return p;
   }
 
@@ -1257,39 +1432,7 @@ public class MainActivity extends Activity {
         .show();
   }
 
-  Spinner algoSignal;
-  EditText algoEntry, algoSL, algoTP, algoBE;
-  TextView algoResult, positionResult;
-
-  void evaluateAlgo() {
-    try {
-      double entry = n(algoEntry), sl = n(algoSL), tp = n(algoTP), be = n(algoBE), x = n(spot);
-      if (!(entry > 0 && sl > 0 && tp > 0 && be > 0 && x > 0))
-        throw new Exception("Invalid inputs");
-      int dir = algoSignal.getSelectedItemPosition() == 0 ? 1 : -1;
-      double move = (x - entry) * dir;
-      String action =
-          move <= -sl
-              ? "STOP breached"
-              : move >= tp ? "TARGET reached" : move >= be ? "Breakeven eligible" : "Monitor";
-      algoResult.setText(
-          String.format(
-              Locale.US,
-              "Manual signal • %s\n"
-                  + "Move %.1f points\n"
-                  + "Initial stop %.1f\n"
-                  + "Target %.1f\n"
-                  + "%s\n"
-                  + "Snapshot only; no automatic order or Pine signal.",
-              dir == 1 ? "LONG" : "SHORT",
-              move,
-              entry - dir * sl,
-              entry + dir * tp,
-              action));
-    } catch (Exception e) {
-      algoResult.setText("Invalid strategy inputs");
-    }
-  }
+  TextView positionResult; SignalPanel signals;
 
   void paperOpen() {
     try {
@@ -1305,11 +1448,7 @@ public class MainActivity extends Activity {
       }
       o.put("legs", a);
       o.put("expiry", expiry.getText().toString());
-      o.put("entry", n(algoEntry));
-      o.put("direction", algoSignal.getSelectedItemPosition() == 0 ? 1 : -1);
-      o.put("sl", n(algoSL));
-      o.put("tp", n(algoTP));
-      o.put("be", n(algoBE));
+      Book.check(n(spot)>0,"Load NIFTY data first"); o.put("entry", n(spot));
       o.put("opened", System.currentTimeMillis());
       getPreferences(0).edit().putString("paperActive", o.toString()).apply();
       paperView();
@@ -1601,12 +1740,18 @@ public class MainActivity extends Activity {
         req =
             editor()
                 .put("version", 0)
+                .put("snapshotSource", "BUILDER_DRAFT")
                 .put("id", UUID.randomUUID().toString())
                 .put("maxCumulativeLoss", n(cap))
                 .put("fee", n(fee));
         java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US);
         f.setLenient(false);
         f.setTimeZone(TimeZone.getTimeZone("Asia/Kolkata"));
+        double scenarioSpot = Math.max(1, n(spot) + workspaceMove);
+        req.put("payoffScenario", new JSONObject().put("spot", scenarioSpot)
+            .put("ivPercent", chartIv * 100).put("selectedDte", chartDays)
+            .put("modelPnlBeforeCosts", theoretical(scenarioSpot))
+            .put("expiryPnlBeforeCosts", payoff(scenarioSpot)));
         String date = req.getString("expiry");
         Book.check(
             f.format(f.parse(date)).equals(date)
@@ -1635,7 +1780,6 @@ public class MainActivity extends Activity {
           req.put("unrealizedGross", open);
         }
       }
-      if (basket == null) req.put("snapshotSource", "EDITOR_SIMULATED");
       req.put("unavailable", new JSONArray().put("verified margin").put("verified lot and tick")
           .put("broker fills").put("exchange calendar"));
       req.put("protocol", "OptionEdge/2.0")
@@ -1673,12 +1817,8 @@ public class MainActivity extends Activity {
               + " excluding fees. legs is the entire replacement using strike, type CE/PE, side"
               + " BUY/SELL, quantity in units, no premium. Never increase gross units or leave calls uncovered. Use empty"
               + " rules for exits only. Only rules and riskLimits affect decisions.\n"
-              + req;
-      android.content.Intent send =
-          new android.content.Intent(android.content.Intent.ACTION_SEND)
-              .setType("text/plain")
-              .putExtra(android.content.Intent.EXTRA_TEXT, prompt);
-      startActivity(android.content.Intent.createChooser(send, "Share paper basket for analysis"));
+              + " Read the request field in this attachment.";
+      StrategyShare.send(this, new JSONObject().put("instructions", prompt).put("request", req));
     } catch (Exception e) {
       warn(e);
     }
@@ -1691,47 +1831,24 @@ public class MainActivity extends Activity {
       String raw = getPreferences(0).getString(key, "");
       Book.check(!raw.isEmpty(), "Export a V9 request and import its matching response");
       JSONObject req = new JSONObject(raw);
-      if ("AI_RESEARCH_DRAFT".equals(req.optString("snapshotSource")))
+      if (Arrays.asList("AI_RESEARCH_DRAFT", "BUILDER_DRAFT").contains(req.optString("snapshotSource")))
         StrategyResearch.unchanged(req, editor(), n(cap), n(fee));
       JSONObject preview = ledger.approve(req, p, false);
-      String message =
-          "NIFTY "
-              + preview.getString("expiry")
-              + " • v"
-              + preview.getInt("version")
-              + "\n" + ExpiryRisk.describe(preview)
-              + "\nEntered premiums are simulated fills. Cost ₹"
-              + preview.getDouble("fee")
-              + " per leg per fill. Checks last trade times within 15 seconds. Illiquid legs can"
-              + " block exits. Gaps may exceed limits. No live orders.\n"
-              + (req.has("plan") ? "Prior rules and limits\n" + req.getJSONObject("plan").toString(2)
-                  + "\nProposed plan\n" : "")
-              + p.optString("rationale")
-              + "\n"
-              + preview.getJSONArray("legs").toString(2)
-              + "\n"
-              + p.toString(2);
-      new AlertDialog.Builder(this)
-          .setTitle("Approve paper automation?")
-          .setMessage(message)
-          .setNegativeButton("Cancel", null)
-          .setPositiveButton(
-              "Approve",
-              (d, w) -> {
-                try {
-                  if ("AI_RESEARCH_DRAFT".equals(req.optString("snapshotSource")))
-                    StrategyResearch.unchanged(req, editor(), n(cap), n(fee));
-                  ledger.approve(req, p, true);
-                  getPreferences(0).edit().remove(key).apply();
-                  show(7);
-                } catch (Exception e) {
-                  warn(e);
-                }
-              })
-          .show();
+      new BuilderPlanScreen(this,req,p,preview,()->commitReviewedPlan(req,p,key)).show();
     } catch (Exception e) {
       warn(e);
     }
+  }
+
+  void commitReviewedPlan(JSONObject request, JSONObject response, String key) {
+    try {
+      if(Arrays.asList("AI_RESEARCH_DRAFT","BUILDER_DRAFT").contains(request.optString("snapshotSource")))
+        StrategyResearch.unchanged(request,editor(),n(cap),n(fee));
+      ledger.approve(request,response,true);
+      getPreferences(0).edit().remove(key).apply();
+      show(7);
+      if(LocalSession.enabled(this) && !Monitor.running) restoreSession();
+    } catch(Exception error){ warn(error); }
   }
 
   void startMonitoring(){
@@ -1899,6 +2016,7 @@ public class MainActivity extends Activity {
           LocalFiles.daily(MainActivity.this,false);
           updateHeader();
           if (active == 0) {syncHome();home.tick();}
+          TvInbox.poll(MainActivity.this); if(active==6)signals.tick();
           if (active == 4) analysis.tick();
           if (active == 7) render();
           shell.postDelayed(this, 2000);
@@ -1918,6 +2036,11 @@ public class MainActivity extends Activity {
   }
 
   void pickAiFile() {
+    pickAiFile("");
+  }
+
+  void pickAiFile(String basketId) {
+    getPreferences(0).edit().putString("pendingReviewBasket", basketId).apply();
     android.content.Intent i =
         new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT);
     i.addCategory(android.content.Intent.CATEGORY_OPENABLE);
@@ -1937,6 +2060,10 @@ public class MainActivity extends Activity {
   @Override
   protected void onActivityResult(int request, int result, android.content.Intent data) {
     super.onActivityResult(request, result, data);
+    if(request==7414){
+      if(result==RESULT_OK && data!=null && data.getData()!=null)signals.pairFile(data.getData());
+      return;
+    }
     if(request==8700 || request==8701){
       if(result==RESULT_OK && data!=null && data.getData()!=null)LocalFiles.export(this,request,data.getData());
       return;
@@ -1953,11 +2080,16 @@ public class MainActivity extends Activity {
       analysis.file(request, data.getData());
       return;
     }
-    if (request != 7301 || result != RESULT_OK || data == null || data.getData() == null) return;
-    importAiFile(data.getData());
+    if (request != 7301) return;
+    String basketId=getPreferences(0).getString("pendingReviewBasket","");
+    getPreferences(0).edit().remove("pendingReviewBasket").apply();
+    if (result != RESULT_OK || data == null || data.getData() == null) return;
+    importAiFile(data.getData(),basketId);
   }
 
-  void importAiFile(android.net.Uri uri) {
+  void importAiFile(android.net.Uri uri) { importAiFile(uri,""); }
+
+  void importAiFile(android.net.Uri uri,String basketId) {
     try {
       java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
       try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
@@ -1970,6 +2102,19 @@ public class MainActivity extends Activity {
         }
       }
       byte[] bytes = out.toByteArray();
+      if (!basketId.isEmpty()) {
+        Book.check(bytes.length<=96000,"Plan file exceeds 96 KB");
+        JSONObject plan=new JSONObject(new String(bytes,java.nio.charset.StandardCharsets.UTF_8));
+        String raw=getPreferences(0).getString("request-"+plan.getString("snapshotId"),"");
+        Book.check(!raw.isEmpty(),"Share this strategy with AI before importing its revision");
+        JSONObject req=new JSONObject(raw);
+        Book.check(basketId.equals(req.optString("id")) && req.optInt("version")>0
+            && basketId.equals(plan.optString("strategyId")), "Plan belongs to a different basket");
+        ledger.approve(req,plan,false);
+        getPreferences(0).edit().putString("unvalidatedAiDraft",plan.toString()).apply();
+        deployApprovedPaper();
+        return;
+      }
       boolean pdf =
           bytes.length >= 5
               && new String(bytes, 0, 5, java.nio.charset.StandardCharsets.US_ASCII)
@@ -2274,30 +2419,97 @@ public class MainActivity extends Activity {
     }
   }
 
+  private LinearLayout compactBuilderCard(LinearLayout parent) {
+    LinearLayout card=new SignalPanel(this).card(parent);
+    card.setPadding(dp(10),dp(8),dp(10),dp(8));
+    LinearLayout.LayoutParams layout=(LinearLayout.LayoutParams)card.getLayoutParams();
+    layout.setMargins(0,dp(5),0,dp(5));
+    card.setLayoutParams(layout);
+    return card;
+  }
+
+  private TextView tableCell(LinearLayout row,String value,int color,int height) {
+    TextView cell=new TextView(this);
+    cell.setText(value);
+    cell.setTextSize(12);
+    cell.setTextColor(color);
+    cell.setGravity(Gravity.CENTER);
+    row.addView(cell,new LinearLayout.LayoutParams(0,dp(height),1));
+    return cell;
+  }
+
   void strategyCards() {
-    label("READY-MADE STRATEGIES");
-    String[] groups = {"Bullish", "Bearish", "Neutral", "Volatile"};
-    String[][] names = {
-      {"Bull call spread", "Bull put spread"},
-      {"Bear put spread", "Bear call spread"},
-      {"Iron condor", "Iron fly"},
-      {"Long straddle", "Long strangle"}
-    };
-    for (int i = 0; i < groups.length; i++) {
-      label(groups[i]);
-      LinearLayout row = new LinearLayout(this);
-      for (String name : names[i]) {
-        Button b = new Button(this);
-        b.setAllCaps(false);
-        b.setText(name);
-        b.setTextColor(accent);
-        b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(panel));
-        row.addView(b, new LinearLayout.LayoutParams(0, dp(64), 1));
-        b.setOnClickListener(v -> templates(name));
-      }
-      root.addView(row);
+    strategyChoice = new SignalPanel(this).button(root, "Strategy  •  Custom ▾", this::templates);
+  }
+
+  void drawBuilderChain() {
+    if (builderChain == null) return;
+    builderExpiry.setText(expiry.length()==0?"Select expiry  ▾":expiry.getText()+"  ▾");
+    builderChain.removeAllViews();
+    SignalPanel ui = new SignalPanel(this);
+    LinearLayout card = compactBuilderCard(builderChain);
+    ui.label(card, "Option chain (NIFTY)", 17, ink);
+    if (chain == null || !chainExpiry.equals(expiry.getText().toString())) {
+      ui.label(card, "Select an expiry to load Dhan quotes.", 14, SignalPanel.SUB);
+      return;
     }
-    button("All strategy templates", () -> templates());
+    try {
+      double underlying = n(spot);
+      TreeMap<Double, JSONObject> rows = new TreeMap<>();
+      Iterator<String> keys = chain.keys();
+      while (keys.hasNext()) {
+        String key = keys.next();
+        rows.put(Double.parseDouble(key), chain.getJSONObject(key));
+      }
+      ArrayList<Double> strikes = new ArrayList<>(rows.keySet());
+      if (strikes.isEmpty()) return;
+      int atm = 0;
+      for (int i = 0; i < strikes.size(); i++)
+        if (Math.abs(strikes.get(i) - underlying) < Math.abs(strikes.get(atm) - underlying)) atm = i;
+      ui.label(card, "Spot "+String.format(Locale.US,"%,.2f",underlying)
+          +"   ·   ATM "+String.format(Locale.US,"%,.0f",strikes.get(atm)),12,SignalPanel.SUB);
+      LinearLayout header=new LinearLayout(this);
+      card.addView(header);
+      header.setBackgroundColor(panel);
+      for(String key:new String[]{"Put bid","Put ask","Strike","Call bid","Call ask"})
+        tableCell(header,key,ink,28);
+      int start=Math.max(0,Math.min(atm-2,strikes.size()-5));
+      for(int i=start;i<Math.min(strikes.size(),start+5);i++) {
+        double k=strikes.get(i);
+        JSONObject pe=rows.get(k).optJSONObject("pe"),ce=rows.get(k).optJSONObject("ce");
+        LinearLayout row=new LinearLayout(this);
+        card.addView(row);
+        row.setBackgroundColor(i==atm?0xff13535e:i%2==0?0xff0c1e32:0xff10243a);
+        for(int col=0;col<5;col++){
+          JSONObject quote=col<2?pe:ce;
+          boolean bid=col==0||col==3;
+          int option=col<2?1:0;
+          String key=bid?"top_bid_price":"top_ask_price";
+          String value=col==2?String.format(Locale.US,"%,.0f",k):SignalPanel.fmt(quote,key);
+          TextView entry=tableCell(row,value,col==2?ink:col<2?0xffffa39d:0xff83edbb,34);
+          if(col==2)entry.setTypeface(null,android.graphics.Typeface.BOLD);
+          if(col!=2 && quote!=null)entry.setOnClickListener(v->{
+            editing=-1;
+            type.setSelection(option);
+            side.setSelection(bid?1:0);
+            strike.setText(String.valueOf(k));
+            premium.setText(quote.optString(key,""));
+            openLegEditor();
+          });
+        }
+      }
+      TextView full=ui.label(card,"Full chain  ›",13,accent);
+      full.setGravity(Gravity.END);
+      full.setOnClickListener(v->{show(4);analysis.select(false);});
+    } catch (Exception e) {
+      ui.label(card, "Quotes unavailable for this expiry.", 14, SignalPanel.SUB);
+    }
+  }
+
+  String[] concatCalendar(String[] names) {
+    String[] options = Arrays.copyOf(names, names.length + 1);
+    options[names.length] = "Calendar spread · unavailable";
+    return options;
   }
 
   void templates() {
@@ -2315,7 +2527,8 @@ public class MainActivity extends Activity {
       "Bear put spread",
       "Short strangle",
       "Long strangle",
-      "Call ratio spread"
+      "Call ratio spread",
+      "Short straddle"
     };
     android.content.DialogInterface.OnClickListener pick =
         (d, i) -> {
@@ -2335,7 +2548,8 @@ public class MainActivity extends Activity {
               {{0, 1, 1}, {-100, 1, -1}},
               {{-100, 1, -1}, {100, 0, -1}},
               {{-100, 1, 1}, {100, 0, 1}},
-              {{0, 0, 1}, {100, 0, -1}, {100, 0, -1}}
+              {{0, 0, 1}, {100, 0, -1}, {100, 0, -1}},
+              {{0, 0, -1}, {0, 1, -1}}
             };
             ArrayList<double[]> next = new ArrayList<>();
             for (double[] x : defs[i]) {
@@ -2354,14 +2568,111 @@ public class MainActivity extends Activity {
               next.add(new double[] {k, p, q, x[1], x[2]});
             }
             legs = next;
+            strategyChoice.setText("Strategy  •  " + names[i] + " ▾");
             editing = -1;
             refresh();
           } catch (Exception e) {
             Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show();
           }
         };
-    if (chosen == null)
-      new AlertDialog.Builder(this).setTitle("Choose template").setItems(names, pick).show();
+    if ("Calendar spread".equalsIgnoreCase(chosen)) {
+      warn(new Exception("Calendar spreads require separate expiries per leg."));
+      return;
+    }
+    if (chosen == null) {
+      Dialog dialog=new Dialog(this,android.R.style.Theme_Material_NoActionBar);
+      LinearLayout overlay=new LinearLayout(this);
+      overlay.setOrientation(LinearLayout.VERTICAL);
+      overlay.setGravity(Gravity.BOTTOM);
+      overlay.setBackgroundColor(0xa0050e20);
+      dialog.setContentView(overlay);
+      overlay.setOnClickListener(v->dialog.dismiss());
+
+      LinearLayout picker=new LinearLayout(this);
+      picker.setOrientation(LinearLayout.VERTICAL);
+      picker.setPadding(dp(16),dp(9),dp(16),dp(16));
+      android.graphics.drawable.GradientDrawable background=new android.graphics.drawable.GradientDrawable();
+      background.setColor(0xff101e32);
+      background.setCornerRadii(new float[]{dp(22),dp(22),dp(22),dp(22),0,0,0,0});
+      picker.setBackground(background);
+      picker.setClickable(true);
+      overlay.addView(picker,new LinearLayout.LayoutParams(-1,-2));
+      View grip=new View(this);
+      android.graphics.drawable.GradientDrawable handle=new android.graphics.drawable.GradientDrawable();
+      handle.setColor(0xff64839e);
+      handle.setCornerRadius(dp(3));
+      grip.setBackground(handle);
+      LinearLayout.LayoutParams gripSize=new LinearLayout.LayoutParams(dp(42),dp(4));
+      gripSize.gravity=Gravity.CENTER_HORIZONTAL;
+      picker.addView(grip,gripSize);
+
+      SignalPanel ui=new SignalPanel(this);
+      LinearLayout title=new LinearLayout(this);
+      picker.addView(title);
+      TextView heading=ui.label(title,"Choose strategy",21,ink);
+      heading.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
+      TextView close=ui.label(title,"×",22,accent);
+      close.setMinWidth(dp(44));
+      close.setGravity(Gravity.CENTER);
+      close.setContentDescription("Close strategy picker");
+      close.setOnClickListener(v->dialog.dismiss());
+      EditText search=new EditText(new android.view.ContextThemeWrapper(this,android.R.style.Theme_Material));
+      search.setHint("Search templates");
+      search.setTextColor(ink);
+      search.setHintTextColor(SignalPanel.SUB);
+      search.setSingleLine(true);
+      picker.addView(search);
+      picker.setFocusableInTouchMode(true);
+      picker.requestFocus();
+      ui.button(picker,"+ Custom strategy",()->{
+        if(legs.isEmpty()){
+          strategyChoice.setText("Strategy  •  Custom ▾");
+          dialog.dismiss();
+        } else new AlertDialog.Builder(this).setTitle("Start with no legs?")
+            .setNegativeButton("Cancel",null).setPositiveButton("Start custom",(popup,index)->{
+              legs.clear();
+              editing=-1;
+              strategyChoice.setText("Strategy  •  Custom ▾");
+              dialog.dismiss();
+              refresh();
+            }).show();
+      });
+      ListView list=new ListView(this);
+      int maxListHeight=Math.min(dp(450),getResources().getDisplayMetrics().heightPixels/2);
+      picker.addView(list,new LinearLayout.LayoutParams(-1,maxListHeight));
+      ArrayAdapter<String> adapter = new ArrayAdapter<String>(this,
+          android.R.layout.simple_list_item_1,new ArrayList<>(Arrays.asList(concatCalendar(names)))) {
+        @Override public View getView(int index,View view,ViewGroup parent){
+          TextView row=(TextView)super.getView(index,view,parent);
+          String template=getItem(index);
+          boolean selected=template!=null && strategyChoice.getText().toString()
+              .toLowerCase(Locale.US).contains(template.toLowerCase(Locale.US)+" ▾");
+          row.setText(selected?template+"   ✓":template);
+          row.setTextColor(selected?accent:ink);
+          row.setBackgroundColor(selected?0xff113e50:0xff101e32);
+          row.setTextSize(15);
+          row.setMinimumHeight(dp(38));
+          return row;
+        }
+      };
+      list.setAdapter(adapter);
+      list.setOnItemClickListener((parent, row, index, id) -> {
+        String selected = adapter.getItem(index);
+        dialog.dismiss();
+        if (selected != null) templates(selected.startsWith("Calendar") ? "Calendar spread" : selected);
+      });
+      search.addTextChangedListener(new android.text.TextWatcher() {
+        public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+        public void onTextChanged(CharSequence text, int start, int before, int count) {
+          adapter.getFilter().filter(text);
+        }
+        public void afterTextChanged(android.text.Editable text) {}
+      });
+      dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+      dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+      dialog.show();
+      dialog.getWindow().setLayout(-1,-1);
+    }
     else
       for (int i = 0; i < names.length; i++)
         if (names[i].equalsIgnoreCase(chosen)) {
@@ -2428,6 +2739,13 @@ public class MainActivity extends Activity {
                     Math.abs(payoff(lo + (hi - lo) * i / 100)),
                     Math.abs(theoretical(lo + (hi - lo) * i / 100))));
       float w = getWidth(), h = getHeight();
+      p.setStrokeWidth(dp(1));
+      p.setColor(0xff25415b);
+      for(int tick=1;tick<5;tick++) {
+        float gx=w*tick/5, gy=h*tick/5;
+        c.drawLine(gx,dp(17),gx,h-dp(15),p);
+        c.drawLine(0,gy,w,gy,p);
+      }
       p.setColor(ink);
       p.setTextSize(22);
       c.drawLine(0, h / 2, w, h / 2, p);
@@ -2438,8 +2756,9 @@ public class MainActivity extends Activity {
       c.drawText(String.format(Locale.US, "%.0f", hi), w - 85, h - 5, p);
       p.setColor(accent);
       p.setStrokeWidth(4);
+      p.setPathEffect(new DashPathEffect(new float[]{dp(5),dp(3)},0));
       for (int i = 1; i <= 100; i++) {
-        p.setColor(payoff(lo + (hi - lo) * i / 100) >= 0 ? 0xff00875a : 0xffc03939);
+        p.setColor(payoff(lo+(hi-lo)*i/100)>=0?0xff83edbb:0xffffa39d);
         c.drawLine(
             w * (i - 1) / 100,
             h / 2 - (float) (payoff(lo + (hi - lo) * (i - 1) / 100) / m * h * .45),
@@ -2447,14 +2766,16 @@ public class MainActivity extends Activity {
             h / 2 - (float) (payoff(lo + (hi - lo) * i / 100) / m * h * .45),
             p);
       }
-      p.setColor(accent);
-      for (int i = 1; i <= 100; i++)
+      p.setPathEffect(null);
+      for (int i = 1; i <= 100; i++) {
+        p.setColor(theoretical(lo + (hi - lo) * i / 100) >= 0 ? 0xff65ecaa : 0xffff7486);
         c.drawLine(
             w * (i - 1) / 100,
             h / 2 - (float) (theoretical(lo + (hi - lo) * (i - 1) / 100) / m * h * .45),
             w * i / 100,
             h / 2 - (float) (theoretical(lo + (hi - lo) * i / 100) / m * h * .45),
             p);
+      }
       p.setColor(ink);
       p.setTextSize(24);
       if (selectedSpot >= lo && selectedSpot <= hi) {
@@ -2470,7 +2791,7 @@ public class MainActivity extends Activity {
             10,
             28,
             p);
-      } else c.drawText("Drag to inspect • Expiry (red/green) • Model (blue)", 10, 28, p);
+      }
     }
   }
 }

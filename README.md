@@ -10,7 +10,7 @@ This Android build supports NIFTY paper baskets. It has no enabled production or
 
 ## Options Home
 
-The Home dashboard uses the selected Dhan NIFTY chain. The displayed IST timestamp refers to the request. Snapshots older than 15 seconds are flagged stale. A recent snapshot cannot establish the age of every last trade. Home does not stream. Manual spot inputs affect the editor independently.
+The Home dashboard uses the selected Dhan NIFTY chain. The displayed IST timestamp refers to the request. Snapshots older than 15 seconds are flagged stale. A recent snapshot cannot establish the age of every last trade. Home does not stream. Use Dhan expiry selection and refresh for spot. Settings → TradingView signals accepts strategy fills via the [self-hosted webhook receiver](receiver/README.md). Only fresh signals are included in new AI research exports. The custom options Builder remains available.
 
 Home shows expiry, calendar days to expiry, ATM IV and open interest PCR. ATM uses the nearest listed strike and the lower strike on ties. A separate Dhan index request supplies India VIX and the previous NIFTY close for the percentage change. Missing data appears as a dash. Use Analysis for the detail and AI export.
 
@@ -44,7 +44,7 @@ Under **Storage, daily backups & research files → Manage**, enable daily local
 
 **Load VIX & bars** separately requests India VIX and up to ten days of NIFTY 5-minute and 15-minute candles. Check the bar timestamps, especially outside market hours. RSI and ATR use Wilder smoothing. EMA uses a simple initial average. Opening levels cover the first 15 minutes. The range estimate uses spot × ATM IV × square root of calendar DTE / 365 with IV converted to a fraction. It is not a probability guarantee. Failed data requests leave unavailable fields. These authenticated endpoints need verification with an entitled Dhan session.
 
-**AI Strategy** takes capital and a loss limit in INR, holding period and strategy preference. Fees come from Builder → AI Plan. Refresh the chain before exporting. Review the disclosure and choose Save JSON, or Share text for smaller requests. Share only with a provider you trust. The export contains market data, your financial preferences, the request identifiers and instructions. It includes the full selected-expiry chain and up to 75 recent completed bars per loaded interval. The snapshot and draft are stored privately on the device. A new export replaces the previous research request.
+**AI Strategy** takes capital and a loss limit in INR, holding period and strategy preference. Fees come from Builder → AI Plan. Refresh the chain before exporting. Review the disclosure and choose Save JSON or Share JSON. Share only with a provider you trust. The export contains market data, your financial preferences, the request identifiers and instructions. It includes the full selected-expiry chain and up to 75 recent completed bars per loaded interval. The snapshot and draft are stored privately on the device. A new export replaces the previous research request.
 
 Import a matching response as a file or pasted JSON within 30 minutes. See the [proposal example](protocol/strategy-example.json). Example identifiers, expiry, units, times and prices are test values. The nested plan uses the existing V2 schema. The AI should omit premiums. The app reconstructs them from the saved snapshot. If the AI recommends no trade, leave the editor unchanged. The app expects a valid strategy object for import.
 
@@ -100,3 +100,17 @@ Production positions, orders and funds are read only. For an open, unpaused V9 b
 Run `bash tests/run.sh` with JDK 17 and curl. The workflow builds the app and instrumentation APK with Gradle 8.9 and SDK 35. It exercises mocked data, two baskets, force-stop recovery and navigation on an API 35 emulator. Screenshots use test records.
 
 Remaining verification includes authenticated Dhan sessions, real sandbox order lifecycle, actual exchange hours, endurance under device power restrictions and additional Android versions. Production execution remains locked. Initial premiums are manual simulations. Monitored paper exits and rolls require fresh trade times and two-sided top-of-book depth. Sales use bid and purchases use ask. Missing or crossed markets and insufficient size block the affected fill. This model omits queue priority, competition across baskets, deeper levels, partial execution, additional slippage, variable taxes, lot-size enforcement, exercise and settlement. The expiry check assumes 15:30 IST on the supplied date. It cannot verify holidays or special sessions. Close before expiry. The local database has no cloud backup. Use paper monitoring only while supervised.
+
+## Builder and AI files
+
+Choose a Dhan expiry and browse the inline NIFTY chain in Builder. Tap a put or call quote to fill the leg editor, or choose a searchable template. Calendar spreads require multi-expiry support and are currently unavailable. In Payoff, inspect the green profit and red loss curves and vary days to expiry, spot and model IV. Estimates are before costs.
+
+In **AI Plan**, use **Share strategy file with AI** to send the JSON attachment through Android. After the AI returns its plan JSON, use **Import AI review file** or share the JSON to OptionEdge. Review the assessment, rules and adjustments through **Review plan and deploy paper**. The app checks the matching request and asks for explicit approval before paper deployment. A compatible AI app is needed for direct sharing.
+
+## Position monitoring and revisions
+
+Home shows a market and portfolio summary. Use the bottom tabs for Analysis, Builder and Position. Settings contains TradingView pairing. On Position, each open basket has a Review plan action. Share its current snapshot with AI, then choose Import revised JSON from the same basket. The app checks the plan against this basket and its saved request before showing the active plan and proposed revision for approval.
+
+The existing local foreground service checks portfolios in the background while Dhan is connected. The display shows the last check and quote freshness. Android can stop the service, and an expired token or missing network can interrupt monitoring. Emergency stop still pauses baskets and stops the service.
+
+Position shows the latest TradingView fill and the position reported by the strategy in a separate panel. This data is advisory and separate from basket accounting. A recovered older signal is labeled historical. The receiver tracks one strategy's latest fill and requires a publicly reachable HTTPS endpoint with the supplied relay running.

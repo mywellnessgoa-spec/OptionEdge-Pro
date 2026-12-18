@@ -77,3 +77,27 @@ The API 35 Robolectric test opened Position from Home and navigation, expanded a
 Position combines the portfolio with a conditional amber review prompt, recent activity and a five-tab basket detail view. The P&L dial uses zero at the midpoint and separate loss and profit scales. Scenarios uses saved spot and simulated premiums for expiry estimates. No order routing or trading rule changes.
 
 The Android debug and instrumentation APKs built locally. The API 35 Robolectric test exercised review visibility, the review shortcut, basket selection, all five sections, back navigation, pause and resume, and closed-basket controls. Inspected fixture renders for the portfolio, alert and risk gauge. All 19 standalone fixture groups passed. Lint reported 0 errors and 57 warnings. No physical device, emulator instrumentation or authenticated broker test was run.
+
+## Builder and Android file handoff
+
+The Builder now displays a selected-expiry NIFTY chain, searchable templates, a custom entry point, and red/green payoff curves with modeled DTE P&L. The AI workflow attaches JSON to Android sharing, accepts a returned plan via the file picker or Android JSON sharing, and previews its rules before the existing ledger approval and paper deployment. Builder exports bind approval to the original legs, expiry, loss budget and fee. Calendar spreads appear as unavailable because the editor uses one basket expiry. The adjustment review uses the existing scenario comparison and validated management plan review.
+
+This build also includes the self-hosted TradingView fill receiver and dark technicals view. The receiver was tested on loopback. Production TradingView delivery, external AI app attachment support, and authenticated Dhan sessions have not been verified. See receiver/README.md for setup.
+
+## Home and Position update
+
+Home removes redundant controls and strategy rows. Position shows the monitoring heartbeat, a basket-specific JSON export and import workflow, and a separate TradingView strategy and latest signal view. Approval still uses the existing immutable plan version and ledger validation. A matching, enabled Dhan session is resumed after approval if the service is down. Android foreground-service limitations still apply.
+
+The receiver loopback test covers independent read/write credentials, bad and stale payloads, deduplication, ordering, long-to-flat changes and persistence. A production TradingView alert and authenticated Dhan session require deployment-specific credentials and were not exercised.
+
+## V9.1 visual revision
+
+The previous APK implemented the workflow with several controls still arranged in the older layout. V9.1 separates Build, Payoff and AI review visually, moves leg rows under the chain, folds the contract editor until needed, places Send to AI directly after the payoff controls, and breaks plan review into readable sections. Home and Position use clearer feed status cards. Preview tests render Android views with fixture data. These renders are the reference for the APK rather than the earlier concept art.
+
+## V9.2 Builder and TradingView pairing
+
+The Builder uses a compact contract header, hides the old tab bar, and pins the main Build and Payoff actions above global navigation. The strategies picker opens from the bottom. The TradingView screen imports phone-pairing.json or the earlier two-line pairing file. The relay still requires a reachable HTTPS endpoint controlled by the user. No live TradingView alert has been delivered in this workspace.
+
+## Builder visual approval gate
+
+Builder review and paper confirmation now use dedicated full-screen views and preserve ledger validation before any deployment. The review screen has working Assessment, Rules and Adjustments tabs. The capture test opens the template picker, switches plan tabs, approves the preview and confirms that opening paper preflight creates no basket. The output captures all six Builder states with test fixtures. The original early concept board is retained for visual comparison. No new APK is packaged before visual approval.

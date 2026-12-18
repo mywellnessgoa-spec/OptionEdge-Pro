@@ -175,6 +175,7 @@ public class Monitor extends Service {
                 } catch (RuntimeException e) {
                   android.util.Log.w("Monitor", "Local backup unavailable");
                 }
+                TvInbox.poll(this);
                 JSONArray session = LocalSession.read(this);
                 String client = session.getString(0), token = session.getString(1);
                 long hint = expiryHint(token), now = System.currentTimeMillis();

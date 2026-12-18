@@ -43,7 +43,7 @@ final class LocalSession {
     return load(ALIAS, create);
   }
 
-  private static synchronized SecretKey load(String alias, boolean create) throws Exception {
+  static synchronized SecretKey load(String alias, boolean create) throws Exception {
     KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
     ks.load(null);
     if (!create || ks.containsAlias(alias)) return (SecretKey) ks.getKey(alias, null);

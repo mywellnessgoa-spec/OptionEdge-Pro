@@ -33,7 +33,7 @@ public class PreviewTest {
          for(int side:new int[]{1,-1}){
            int oi=100000*(40-Math.abs(i-side)*8);
            row.put(side==1?"ce":"pe",new JSONObject().put("last_price",120-i*25*side+i*i*2)
-             .put("oi",oi).put("previous_oi",oi-i*side*25000).put("implied_volatility",16.4-side));
+             .put("top_bid_price",119-i*25*side+i*i*2).put("top_ask_price",121-i*25*side+i*i*2).put("oi",oi).put("previous_oi",oi-i*side*25000).put("implied_volatility",16.4-side));
          }
          chain.put(""+(24750+i*50),row);
        }
@@ -42,6 +42,7 @@ public class PreviewTest {
        String date=f.format(new java.util.Date(System.currentTimeMillis()+7L*86400000));
        a.expiry.setText(date);
        long now=System.currentTimeMillis();
+       a.chain=chain; a.chainExpiry=date; a.chainFetched=now;
        OptionSnapshot snap=new OptionSnapshot(chain,24750,date,now);
        JSONObject packet=MarketResearch.market(snap,chain);
        a.analysis.update(snap,packet);
@@ -88,9 +89,33 @@ public class PreviewTest {
      save(b,names[j]);
    }
    save(sheet,"AnalysisOverview");
+   renderHome(a,w,h,"BuilderPayoff");
+   a.buildTab.performClick();
+   renderHome(a,w,h,"BuilderLegs");
+   a.strategyChoice.performClick();
+   android.app.Dialog picker=org.robolectric.shadows.ShadowDialog.getLatestDialog();
+   renderView(picker.getWindow().getDecorView(),w,h,"BuilderPicker");
+   picker.dismiss();
+   a.aiPlanTab.performClick();
+   renderHome(a,w,h,"BuilderAiReview");
+   a.deployApprovedPaper();
+   android.app.Dialog review=org.robolectric.shadows.ShadowDialog.getLatestDialog();
+   View reviewScreen=review.getWindow().getDecorView();
+   Assert.assertNotNull(find(reviewScreen,"Review AI Plan"));
+   find(reviewScreen,"Rules").performClick();
+   Assert.assertNotNull(find(reviewScreen,"Targets and limits"));
+   find(reviewScreen,"Adjustments").performClick();
+   find(reviewScreen,"Assessment").performClick();
+   renderView(reviewScreen,w,h,"BuilderReviewPlan");
+   find(reviewScreen,"Approve plan").performClick();
+   Assert.assertNotNull(find(reviewScreen,"Preflight checks"));
+   renderView(reviewScreen,w,h,"BuilderDeploy");
+   review.dismiss();
+   Assert.assertTrue(a.ledger.list().isEmpty());
+
    a.nav[0].performClick();
    ((android.widget.TextView)find(a.home,"» OptionEdge PRO")).setText("» OptionEdge PRO · Demo");
-   Assert.assertNotNull(find(a.home,"No open paper strategies"));
+   Assert.assertNotNull(find(a.home,"No open baskets"));
    JSONObject request=new JSONObject(a.getPreferences(0).getString("research-request",""));
    JSONObject draft=StrategyResearch.draft(request,proposal,System.currentTimeMillis());
    a.getSharedPreferences("reviews",0).edit().putString("basket","1").apply();
@@ -119,17 +144,35 @@ public class PreviewTest {
    a.home.drawMarket();
    Assert.assertNotNull(find(a.home,"₹+2,450.00"));
    renderHome(a,w,h,"NormalHome");
+   a.show(6);renderHome(a,w,h,"Signals");a.show(0);
+   JSONObject bar=new JSONObject().put("lastBarEnd",1797414300000L).put("close",25666.7).put("EMA20",25712.55).put("ATR14",39.04).put("RSI14",37.33).put("sessionHigh",25880.4).put("sessionLow",25637).put("openingHigh",25880.4).put("openingLow",25790.75).put("previousHigh",26050.2).put("previousLow",25815.25);
+   android.app.Dialog bars=SignalPanel.bars(a,new JSONObject().put("IndiaVIX",14.58).put("15m",bar).put("5m",new JSONObject(bar.toString()).put("RSI14",45.14).put("EMA20",25674.51).put("ATR14",19.17)),()->{});
+   View candles=bars.getWindow().getDecorView(); candles.measure(View.MeasureSpec.makeMeasureSpec(w,1073741824),View.MeasureSpec.makeMeasureSpec(h,1073741824));candles.layout(0,0,w,h);
+   Bitmap shot=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);candles.draw(new Canvas(shot));save(shot,"Technicals");bars.dismiss();
    a.nav[7].performClick();
    Assert.assertNull(find(a.screens[7],"Review required"));
    renderHome(a,w,h,"PositionOverview");
+   JSONObject signal=new JSONObject().put("symbol","NSE:NIFTY").put("action","buy")
+       .put("position","long").put("price",25000).put("interval","5")
+       .put("time",System.currentTimeMillis()-180000);
+   TvInbox.prefs(a).edit().putString("last",signal.toString()).apply();
+   a.render();
+   Assert.assertNotNull(find(a.screens[7],"TradingView strategy"));
+   Assert.assertNotNull(find(a.screens[7],"Latest webhook signal"));
+   Assert.assertNull(find(a.screens[7],"Start monitoring"));
+   Assert.assertNull(find(a.screens[7],"Import AI plan"));
+   Assert.assertFalse(TvInbox.fresh(TvInbox.latest(a)));
+   TvInbox.prefs(a).edit().remove("last").apply();
+   a.render();
+
    a.nav[0].performClick();
    JSONObject due=a.ledger.read("basket-0");
    store(a,due.put("spot",24750).put("last",System.currentTimeMillis()));
    a.home.tick();
-   Assert.assertNotNull(find(a.home,"Spot ≤ 24,700.00"));
+   Assert.assertNotNull(find(a.home,"AI review due"));
    renderHome(a,w,h,"ReviewHome");
    Assert.assertEquals("Position",a.nav[7].getText().toString());
-   find(a.home,"Position  ›").performClick();
+   a.nav[7].performClick();
    Assert.assertEquals(7,a.active);
    Assert.assertNotNull(find(a.positions.header,"Position"));
    renderHome(a,w,h,"Position");
@@ -207,11 +250,9 @@ public class PreviewTest {
    Assert.assertTrue(a.ledger.read("basket-0").getBoolean("paused"));
    Assert.assertEquals(2,a.ledger.list().size());
    Assert.assertFalse(LocalSession.enabled(a));
-   find(a.home,"✧  AI strategy").performClick();
-   Assert.assertEquals(4,a.active);
-   Assert.assertEquals(View.VISIBLE,((View)find(a.shell,"Trading preferences").getParent()).getVisibility());
-   a.nav[0].performClick();
-   find(a.home,"Build manually").performClick();
+   Assert.assertNull(find(a.home,"✧  AI strategy"));
+   Assert.assertNull(find(a.home,"Open Builder"));
+   a.nav[1].performClick();
    Assert.assertEquals(1,a.active);
    Monitor service=Robolectric.buildService(Monitor.class).create().get();
    LocalSession.prefs(a).edit().putBoolean("monitor",true).commit();
@@ -237,7 +278,9 @@ public class PreviewTest {
       new Object[]{state.getString("id"),state.toString()});
  }
  void renderHome(MainActivity a,int w,int h,String name)throws Exception{
-   View v=a.shell;
+   renderView(a.shell,w,h,name);
+ }
+ void renderView(View v,int w,int h,String name)throws Exception{
    v.forceLayout();
    v.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));
    v.layout(0,0,w,h);

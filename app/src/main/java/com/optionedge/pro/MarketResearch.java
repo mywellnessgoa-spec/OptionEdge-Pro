@@ -95,6 +95,9 @@ final class MarketResearch {
     JSONArray bars=new JSONArray();
     for(int i=0;i<times.length();i++){
       long t=times.getLong(i)*1000;
+      long ist=t+19800000L,minuteOfDay=(ist%86400000)/60000;
+      if((ist/86400000+3)%7>=5 || minuteOfDay<555 || minuteOfDay+minutes>930
+          || t%60000!=0 || (minuteOfDay-555)%minutes!=0)continue;
       Book.check(t>prior && t<=now,"Invalid candle sequence");
       prior=t;
       if(t+minutes*60000L>now)break;

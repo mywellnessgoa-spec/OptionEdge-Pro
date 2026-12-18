@@ -259,19 +259,7 @@ final class AnalysisPanel {
     b.append("\n1σ uses ATM IV and calendar days / 365. No intraday adjustment.");
     info("Chain totals · raw units",b+"\nIV skew in percentage points. OI levels are observations, not forecasts.");
   }
-  private void technicals(){
-    if(context==null){info("Historical data","Tap Load VIX & bars. No candles loaded.");return;}
-    StringBuilder b=new StringBuilder("Requested "+clock(context.optLong("requestedAt"))+"\nIndia VIX  "+price(context.optDouble("IndiaVIX")));
-    for(String key:new String[]{"5m","15m"}){
-      JSONObject x=context.optJSONObject(key);
-      b.append("\n\n").append(key).append(" · ");
-      if(x==null){b.append("Unavailable");continue;}
-      b.append(clock(x.optLong("lastBarEnd")));
-      for(String name:"close EMA20 RSI14 ATR14 sessionHigh sessionLow previousHigh previousLow openingHigh openingLow".split(" "))
-        b.append("\n").append(name).append("   ").append(price(x.optDouble(name)));
-    }
-    info("Completed NIFTY candles",b+"\n\nIndex VWAP, market breadth, futures, events and IV history unavailable.");
-  }
+  private void technicals(){ SignalPanel.bars(a,context,this::load); }
   private void details(OptionSnapshot.Strike r){
     StringBuilder b=new StringBuilder("Call   /   Put · raw units\n");
     JSONObject contracts=market.optJSONObject("contracts");
@@ -295,6 +283,7 @@ final class AnalysisPanel {
       Book.check(!loading,"Wait for context data to finish loading");
       JSONObject request=StrategyResearch.request(market,context,a.n(capital),a.n(loss),a.n(a.fee),
           horizon.getSelectedItem().toString(),style.getSelectedItem().toString(),System.currentTimeMillis());
+      TvInbox.attach(a,request);
       String json=request.toString();
       Book.check(json.getBytes("UTF-8").length<=1500000,"Chain exceeds export limit");
       String summary="NIFTY "+snapshot.expiry+" · "+market.getJSONObject("contracts").length()+" contract slots\n"
@@ -309,10 +298,11 @@ final class AnalysisPanel {
             a.startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json")
                 .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"NIFTY-research.json"),8101);
           });
-      if(json.length()<180000)dialog.setNeutralButton("Share text",(d,i)->{
-        remember(json);
-        a.startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain")
-            .putExtra(Intent.EXTRA_TEXT,json),"Share research"));
+      dialog.setNeutralButton("Share JSON",(d,i)->{
+        try {
+          StrategyShare.send(a,request);
+          remember(json);
+        } catch(Exception e){a.warn(e);}
       });
       dialog.show();
     }catch(Exception e){a.warn(e);}
@@ -416,6 +406,7 @@ final class AnalysisPanel {
             l.getString("type").equals("CE")?0:1,units>0?1:-1});
       }
       a.legs=next;a.editing=-1;
+      a.strategyChoice.setText("Strategy  •  "+draft.getString("strategyName")+" ▾");
       a.expiry.setText(draft.getString("expiry"));a.spot.setText(draft.getString("spot"));
       a.cap.setText(draft.getString("maxCumulativeLoss"));a.fee.setText(draft.getString("fee"));
       prefs.edit().putString("request-"+draft.getString("snapshotId"),draft.toString())
