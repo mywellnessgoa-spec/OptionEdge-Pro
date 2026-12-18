@@ -13,12 +13,39 @@ import org.json.JSONObject;
 
 /** Read-only access to individual JSON files explicitly shared by the user. */
 public final class StrategyShare extends ContentProvider {
-  static void send(MainActivity activity, JSONObject packet) throws Exception {
-    String name = UUID.randomUUID() + ".json";
+  static void send(MainActivity activity, JSONObject packet) {
+    String payload=packet.toString();
+    boolean inline = payload.length()<=180000;
+    new android.app.AlertDialog.Builder(activity,android.R.style.Theme_Material_Dialog_Alert)
+        .setTitle("Share with AI")
+        .setItems(new String[]{inline?"Share directly as text":"Share text attachment","Share JSON attachment"},(dialog,choice)->{
+          try {
+            Intent send=choice==0 && inline
+                ? textShare(payload)
+                : attachment(activity,payload,choice==0?".txt":".json");
+            Intent chooser=Intent.createChooser(send,"Choose AI app");
+            if(android.os.Build.VERSION.SDK_INT>=24)
+              chooser.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS,
+                  new ComponentName[]{activity.getComponentName()});
+            activity.rememberAiHandoff();
+            activity.startActivity(chooser);
+            android.widget.Toast.makeText(activity,
+                "Submit the request in your AI app, then share or import its JSON reply.",
+                android.widget.Toast.LENGTH_LONG).show();
+          }catch(Exception error){activity.warn(error);}
+        }).setNegativeButton("Cancel",null).show();
+  }
+
+  static Intent textShare(String payload) {
+    return new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,payload);
+  }
+
+  private static Intent attachment(MainActivity activity,String payload,String extension) throws IOException {
+    String name = UUID.randomUUID() + extension;
     File folder = new File(activity.getCacheDir(), "strategy-share");
     if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException("Cannot share strategy");
     try (FileOutputStream out = new FileOutputStream(new File(folder, name))) {
-      out.write(packet.toString(2).getBytes(StandardCharsets.UTF_8));
+      out.write(payload.getBytes(StandardCharsets.UTF_8));
     }
     Uri uri =
         new Uri.Builder()
@@ -28,16 +55,16 @@ public final class StrategyShare extends ContentProvider {
             .build();
     Intent send =
         new Intent(Intent.ACTION_SEND)
-            .setType("application/json")
+            .setType(extension.equals(".txt")?"text/plain":"application/json")
             .putExtra(Intent.EXTRA_STREAM, uri)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
     send.setClipData(ClipData.newRawUri("OptionEdge strategy", uri));
-    activity.startActivity(Intent.createChooser(send, "Send strategy to AI"));
+    return send;
   }
 
   private File file(Uri uri) {
     String name = uri.getLastPathSegment();
-    if (uri.getPathSegments().size() != 1 || name == null || !name.matches("[a-f0-9-]{36}\\.json"))
+    if (uri.getPathSegments().size() != 1 || name == null || !name.matches("[a-f0-9-]{36}\\.(json|txt)"))
       throw new IllegalArgumentException("Unknown file");
     return new File(new File(getContext().getCacheDir(), "strategy-share"), name);
   }
@@ -50,7 +77,7 @@ public final class StrategyShare extends ContentProvider {
   @Override
   public String getType(Uri uri) {
     file(uri);
-    return "application/json";
+    return uri.getLastPathSegment().endsWith(".txt")?"text/plain":"application/json";
   }
 
   @Override
@@ -69,7 +96,7 @@ public final class StrategyShare extends ContentProvider {
     MatrixCursor cursor = new MatrixCursor(columns);
     Object[] row = new Object[columns.length];
     for (int i = 0; i < columns.length; i++) {
-      if (OpenableColumns.DISPLAY_NAME.equals(columns[i])) row[i] = "OptionEdge-strategy.json";
+      if (OpenableColumns.DISPLAY_NAME.equals(columns[i])) row[i] = "OptionEdge-strategy"+(item.getName().endsWith(".txt")?".txt":".json");
       if (OpenableColumns.SIZE.equals(columns[i])) row[i] = item.length();
     }
     cursor.addRow(row);

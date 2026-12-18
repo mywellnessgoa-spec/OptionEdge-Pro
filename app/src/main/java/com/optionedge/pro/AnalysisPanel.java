@@ -340,7 +340,7 @@ final class AnalysisPanel {
             bytes.write(buf,0,n);
           }
         }
-        accept(bytes.toString("UTF-8"));
+        a.importAiReply(bytes.toString("UTF-8"),"");
       }
     }catch(Exception e){a.warn(e);}
   }
@@ -350,15 +350,18 @@ final class AnalysisPanel {
     return new JSONObject(raw);
   }
   void accept(String raw){
-    try{
-      Book.check(raw.length()<=24000,"Limit is 24,000 characters");
-      JSONObject proposal=new JSONObject(raw);
-      StrategyResearch.draft(request(),proposal,System.currentTimeMillis());
-      prefs.edit().putString(DRAFT,proposal.toString()).apply();
-      LocalFiles.journal(a,"proposal",proposal.toString());
-      latest();
-    }catch(Exception e){a.warn(e);}
+    try{acceptValidated(raw);}catch(Exception error){a.warn(error);}
   }
+
+  void acceptValidated(String raw) throws Exception {
+    Book.check(raw.length()<=24000,"Limit is 24,000 characters");
+    JSONObject proposal=new JSONObject(raw);
+    StrategyResearch.draft(request(),proposal,System.currentTimeMillis());
+    prefs.edit().putString(DRAFT,proposal.toString()).apply();
+    LocalFiles.journal(a,"proposal",proposal.toString());
+    latest();
+  }
+
   private void latest(){
     latest.removeAllViews();
     String raw=prefs.getString(DRAFT,"");

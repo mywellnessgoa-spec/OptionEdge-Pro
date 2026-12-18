@@ -194,7 +194,7 @@ final class OptionsHome extends LinearLayout {
     new android.app.AlertDialog.Builder(a).setTitle("OptionEdge settings")
       .setItems(new String[]{"Dhan market data","Broker connections","Paper risk & capital",
        (policy.adaptive?"Adaptive":"Fixed")+" reviews · "+policy.minutes+" min","Notifications",
-       "AI strategy preferences","Performance & trades","Data storage & backup","Display & privacy","TradingView signals"},(dlg,i)->{
+       "AI strategy preferences","Performance & trades","Data storage & backup","Display & privacy","TradingView signals","App update"},(dlg,i)->{
         PreferencesPanel panel=new PreferencesPanel(a);
         switch(i){
           case 0:a.show(3);break;
@@ -207,6 +207,7 @@ final class OptionsHome extends LinearLayout {
           case 7:Performance.menu(a);break;
           case 8:panel.appearance();break;
           case 9:a.show(6);top(6);break;
+          case 10:AppUpdate.menu(a);break;
         }
       }).show();
   }

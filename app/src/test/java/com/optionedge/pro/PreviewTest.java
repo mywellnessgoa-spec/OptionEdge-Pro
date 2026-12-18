@@ -11,6 +11,102 @@ import org.robolectric.annotation.*;
 @Config(sdk=35, qualifiers="w412dp-h892dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class PreviewTest {
+ @Test public void importsManagementFromColdTextAndWarmFileAndRestoresReview() throws Exception {
+   long now=System.currentTimeMillis()-1000;
+   JSONObject draft=new JSONObject().put("id","test-basket-import").put("protocol","OptionEdge/2.0")
+       .put("version",0).put("snapshotSource","BUILDER_DRAFT").put("strategyName","Test vertical")
+       .put("requestId","request-cold").put("snapshotId","snapshot-cold").put("asOf",now)
+       .put("expiry","2099-01-01").put("spot",25000).put("maxCumulativeLoss",5000).put("fee",20)
+       .put("legs",new JSONArray().put(new JSONObject().put("strike",24900).put("type","CE")
+           .put("side","BUY").put("premium",100).put("quantity",10))
+           .put(new JSONObject().put("strike",25000).put("type","CE").put("side","SELL")
+           .put("premium",60).put("quantity",10)));
+   JSONObject plan=new JSONObject(new String(java.nio.file.Files.readAllBytes(
+       java.nio.file.Paths.get("../protocol/valid.json")),"UTF-8"))
+       .put("strategyId",draft.getString("id")).put("requestId","request-cold")
+       .put("snapshotId","snapshot-cold").put("planId","first-import").put("createdAt",now)
+       .put("expiresAt",now+86400000L);
+   plan.getJSONObject("riskLimits").put("maxLoss",1000).put("targetProfit",500);
+   org.robolectric.android.controller.ActivityController<MainActivity> seed=
+       Robolectric.buildActivity(MainActivity.class).setup();
+   seed.get().getPreferences(0).edit().putString("request-snapshot-cold",draft.toString()).commit();
+   seed.pause().stop().destroy();
+
+   android.content.Intent share=new android.content.Intent(android.content.Intent.ACTION_SEND)
+      .setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT,"AI assessment\n```json\n"+plan+"\n```");
+   org.robolectric.android.controller.ActivityController<MainActivity> controller=
+       Robolectric.buildActivity(MainActivity.class,share).setup();
+   MainActivity a=controller.get();
+   Assert.assertEquals(1,a.active);
+   Assert.assertNotNull(a.openPlanScreen);
+   Assert.assertTrue(find(a.openPlanScreen.dialog.getWindow().getDecorView(),"Approve plan").isEnabled());
+   Assert.assertEquals(0,a.aiReviews.selected().plan.getJSONArray("rules").length());
+   Assert.assertTrue(a.aiReviews.importPlan(plan,"").duplicate);
+   for(String key:new String[]{"strategyId","requestId","snapshotId"}){
+     try{
+       a.aiReviews.importPlan(new JSONObject(plan.toString()).put(key,"wrong"),"");
+       Assert.fail("Accepted mismatched "+key);
+     }catch(IllegalArgumentException expected){Assert.assertTrue(expected.getMessage().contains(key));}
+   }
+   a.openPlanScreen.dialog.dismiss();
+   controller.recreate();
+   a=controller.get();
+   Assert.assertNotNull(a.openPlanScreen);
+   renderView(a.openPlanScreen.dialog.getWindow().getDecorView(),a.dp(412),a.dp(892),"AiReviewColdRestart");
+   a.openPlanScreen.dialog.dismiss();
+
+   JSONObject active=a.ledger.approve(draft,plan,true);
+   active.put("asOf",now).put("protocol","OptionEdge/2.0").put("requestId","request-warm")
+       .put("snapshotId","snapshot-warm");
+   JSONObject revision=new JSONObject(plan.toString()).put("requestId","request-warm")
+       .put("snapshotId","snapshot-warm").put("version",2).put("planId","second-import");
+   a.getPreferences(0).edit().putString("request-snapshot-warm",active.toString()).commit();
+   File folder=new File(a.getCacheDir(),"strategy-share");
+   Assert.assertTrue(folder.isDirectory()||folder.mkdirs());
+   File file=new File(folder,java.util.UUID.randomUUID()+".json");
+   try(FileOutputStream out=new FileOutputStream(file)){out.write(revision.toString().getBytes("UTF-8"));}
+   android.net.Uri uri=android.net.Uri.parse("content://"+a.getPackageName()+".strategy/"+file.getName());
+   controller.newIntent(new android.content.Intent(android.content.Intent.ACTION_VIEW)
+       .setDataAndType(uri,"application/octet-stream").addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION));
+   Assert.assertEquals(7,a.active);
+   Assert.assertEquals(2,a.aiReviews.selected().plan.getInt("version"));
+   Assert.assertEquals(1,a.ledger.read(draft.getString("id")).getInt("version"));
+   Assert.assertTrue(find(a.openPlanScreen.dialog.getWindow().getDecorView(),"Approve revised plan").isEnabled());
+   renderView(a.openPlanScreen.dialog.getWindow().getDecorView(),a.dp(412),a.dp(892),"AiReviewWarmFile");
+ }
+
+ @Test public void restoresBuilderDuringAiHandoff() {
+   org.robolectric.android.controller.ActivityController<MainActivity> controller =
+       org.robolectric.Robolectric.buildActivity(MainActivity.class).setup();
+   MainActivity first=controller.get();
+   first.show(1);
+   first.expiry.setText("2099-01-01");
+   first.spot.setText("24750");
+   first.cap.setText("5000");
+   first.fee.setText("20");
+   first.legs.add(new double[]{24800,90,10,0,1});
+   first.aiPlanTab.performClick();
+   first.rememberAiHandoff();
+   controller.recreate();
+   MainActivity restored=controller.get();
+   Assert.assertEquals(1,restored.active);
+   Assert.assertEquals(2,restored.builderStage);
+   Assert.assertEquals(1,restored.legs.size());
+   Assert.assertEquals(24800,restored.legs.get(0)[0],0);
+   Assert.assertEquals("2099-01-01",restored.expiry.getText().toString());
+   Assert.assertEquals("5000",restored.cap.getText().toString());
+ }
+ @Test public void sharesTextAndParsesAiReply() throws Exception {
+   android.content.Intent share=StrategyShare.textShare("{\"symbol\":\"NIFTY\"}");
+   Assert.assertEquals(android.content.Intent.ACTION_SEND,share.getAction());
+   Assert.assertEquals("text/plain",share.getType());
+   Assert.assertEquals("{\"symbol\":\"NIFTY\"}",share.getStringExtra(android.content.Intent.EXTRA_TEXT));
+   Assert.assertEquals("p1",MainActivity.parseSharedPlan("```json\n{\"planId\":\"p1\"}\n```").getString("planId"));
+   try {
+     MainActivity.parseSharedPlan("This is commentary, not a plan");
+     Assert.fail("Unstructured reply accepted");
+   }catch(org.json.JSONException expected){}
+ }
  @Test public void render() throws Exception {
    File dir=new File("build/reports/analysis");
    Assert.assertTrue(dir.isDirectory() || dir.mkdirs());
@@ -294,6 +390,8 @@ public class PreviewTest {
    return null;
  }
  void save(Bitmap b,String name)throws Exception{
+   File dir=new File("build/reports/analysis");
+   Assert.assertTrue(dir.isDirectory()||dir.mkdirs());
    try(FileOutputStream f=new FileOutputStream("build/reports/analysis/"+name+".png")){
     Assert.assertTrue(b.compress(Bitmap.CompressFormat.PNG,100,f));
    }

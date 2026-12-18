@@ -114,3 +114,15 @@ Home shows a market and portfolio summary. Use the bottom tabs for Analysis, Bui
 The existing local foreground service checks portfolios in the background while Dhan is connected. The display shows the last check and quote freshness. Android can stop the service, and an expired token or missing network can interrupt monitoring. Emergency stop still pauses baskets and stops the service.
 
 Position shows the latest TradingView fill and the position reported by the strategy in a separate panel. This data is advisory and separate from basket accounting. A recovered older signal is labeled historical. The receiver tracks one strategy's latest fill and requires a publicly reachable HTTPS endpoint with the supplied relay running.
+
+### Share directly between apps
+
+From Builder, Analysis, or a Position review, open **Share with AI**. Choose **Share directly as text** to open Android's share sheet for apps that accept plain text. Large requests go as a text attachment to stay within Android's transfer limit. **Share JSON attachment** sends the original structured file.
+
+If the AI app offers Android sharing for its reply, share the JSON reply to **OptionEdge Pro**. A single fenced JSON block is also accepted. The app checks the response against the saved request and keeps approval separate. For AI apps that only let you download the response, use the existing JSON file picker.
+
+### Install updates without losing local data
+
+Use the same trusted distribution channel to update in place. Android requires the same package name and a compatible signing certificate. Settings → App update shows the installed version. OptionEdge does not install APKs itself. If Play Protect blocks an APK, keep Play Protect enabled and do not install the blocked file.
+
+Keep distributing through one signing channel. Workspace APKs signed by the same retained key can upgrade each other as the version code increases. Standard GitHub Actions debug artifacts can be signed by a different runner key. For in-place updates from CI, configure a persistent signing key through secure CI storage before distributing those builds. Never put the key or its password in GitHub source files.

@@ -908,6 +908,8 @@ final class PositionPanel {
     action(row(card),"Webhook details",1,CYAN,BUTTON,()->a.show(6));
   }
 
+  void focusReview(String id) { select(id, 3); }
+
   void openReview(String id) {
     try {
       JSONObject s=a.ledger.read(id);
@@ -919,6 +921,7 @@ final class PositionPanel {
 
   private void reviewMenu(JSONObject s, PaperReview r) {
     String id=s.optString("id");
+    try{if(a.aiReviewModel.open(id))return;}catch(Exception error){a.warn(error);}
     new AlertDialog.Builder(a,android.R.style.Theme_Material_Dialog_Alert)
         .setTitle(r.name+" · Review plan")
         .setMessage("Active plan v"+s.optInt("version")+"\n"

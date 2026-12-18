@@ -101,3 +101,9 @@ The Builder uses a compact contract header, hides the old tab bar, and pins the 
 ## Builder visual approval gate
 
 Builder review and paper confirmation now use dedicated full-screen views and preserve ledger validation before any deployment. The review screen has working Assessment, Rules and Adjustments tabs. The capture test opens the template picker, switches plan tabs, approves the preview and confirms that opening paper preflight creates no basket. The output captures all six Builder states with test fixtures. The original early concept board is retained for visual comparison. No new APK is packaged before visual approval.
+
+## AI Review import on local main
+
+Local main was fast-forwarded from the older workspace UI to the published V9 application before the AI Review fix. This preserves the Builder, Dhan, position monitoring and prior handoff improvements. Android text shares, content attachments and file picker imports now use a common parser and router. Management plans use OptionEdge/2.0 identity/schema checks and dry-run ledger validation. Valid plans persist under the strategy ID and the selected review restores on app restart. Reopening a review revalidates its approval eligibility.
+
+The Android unit test suite covers cold ACTION_SEND, warm ACTION_VIEW with a content URI, draft and active strategy lookup, identity mismatches, duplicate imports, an empty rules array, and restoring the review after activity recreation. APK, instrumentation APK, unit tests and lint built successfully. The engine suite and relay loopback suite passed. There was no attached Android device or installed emulator. The offline connected test command also stopped on a missing Android test-platform dependency. Live ChatGPT Android and Downloads testing and device screenshots remain unverified. The PNGs from this run are Robolectric renders.

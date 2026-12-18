@@ -16,6 +16,7 @@ final class BuilderPlanScreen {
   private final JSONObject request, response, preview;
   private final Runnable deploy;
   private LinearLayout body;
+  private String validationError;
 
   BuilderPlanScreen(MainActivity activity, JSONObject request, JSONObject response,
       JSONObject preview, Runnable deploy) {
@@ -29,6 +30,11 @@ final class BuilderPlanScreen {
   }
 
   void show() {
+    show(null);
+  }
+
+  void show(String validationError) {
+    this.validationError=validationError;
     render(false);
     dialog.show();
   }
@@ -72,9 +78,12 @@ final class BuilderPlanScreen {
         options[i].setOnClickListener(v->select(index,options));
       }
       select(0,options);
-      ui.button(page,request.optInt("version")==0?"Approve plan":"Approve revised plan",()->{
+      if(validationError!=null)ui.label(page,validationError,13,0xffff9d9d);
+      TextView approve=ui.button(page,request.optInt("version")==0?"Approve plan":"Approve revised plan",()->{
         if(request.optInt("version")==0)render(true);else finish();
       });
+      approve.setEnabled(validationError==null);
+      if(validationError!=null)approve.setAlpha(.45f);
     }
     dialog.setContentView(page);
   }

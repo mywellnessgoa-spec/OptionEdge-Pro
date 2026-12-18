@@ -13,6 +13,9 @@ public class MainActivity extends Activity {
   final Map<Integer,String> brokerChecks=new HashMap<>();
   TextView appStatus;
   Performance pendingReport;
+  AiReviewRepository aiReviews;
+  AiReviewViewModel aiReviewModel;
+  BuilderPlanScreen openPlanScreen;
   java.io.File copyFile;
   LinearLayout root, shell, tabs, pages;
   LinearLayout[] screens = new LinearLayout[8];
@@ -539,6 +542,8 @@ public class MainActivity extends Activity {
     signals = new SignalPanel(this,root);
     root = screens[7];
     ledger=Ledger.get(this);
+    aiReviews=new AiReviewRepository(getPreferences(0),ledger);
+    aiReviewModel=new AiReviewViewModel(aiReviews,this::displayAiReview);
     positions=new PositionPanel(this,root);
     shell.addView(positions.header,shell.indexOfChild(pages));
     root=positions.tools;
@@ -554,28 +559,124 @@ public class MainActivity extends Activity {
     root.addView(positionResult);
     paperView();
     root=screens[7];
+    restoreWorkingDraft();
     refresh();
     show("com.optionedge.pro.MANAGER".equals(getIntent().getAction())?7:0);
-    receivePlan(getIntent());
+    if(savedInstanceState!=null || getPreferences(0).getBoolean("aiHandoffPending",false)){
+      int previous = savedInstanceState==null ? getPreferences(0).getInt("handoffScreen",1)
+          : savedInstanceState.getInt("activeScreen",0);
+      if(previous>=0 && previous<screens.length && !"com.optionedge.pro.MANAGER".equals(getIntent().getAction()))
+        show(previous);
+    }
+    if(savedInstanceState==null && receivePlan(getIntent()))return;
+    if(!"com.optionedge.pro.MANAGER".equals(getIntent().getAction())) {
+      try{aiReviewModel.open(null);}catch(Exception error){warn(error);}
+    }
   }
 
   protected void onNewIntent(android.content.Intent intent){
     super.onNewIntent(intent);
+    setIntent(intent);
     if("com.optionedge.pro.MANAGER".equals(intent.getAction()))show(7);
     else receivePlan(intent);
   }
 
-  void receivePlan(android.content.Intent intent) {
-    boolean shared = android.content.Intent.ACTION_SEND.equals(intent.getAction());
-    boolean opened = android.content.Intent.ACTION_VIEW.equals(intent.getAction());
-    if (!(shared || opened) || !"application/json".equals(intent.getType())) return;
-    android.net.Uri uri = opened ? intent.getData()
-        : intent.getParcelableExtra(android.content.Intent.EXTRA_STREAM);
-    if (uri != null && "content".equals(uri.getScheme())) {
-      show(1);
-      aiPlanTab.performClick();
-      importAiFile(uri);
+  boolean receivePlan(android.content.Intent intent) {
+    boolean shared=android.content.Intent.ACTION_SEND.equals(intent.getAction());
+    boolean opened=android.content.Intent.ACTION_VIEW.equals(intent.getAction());
+    if(!shared && !opened)return false;
+    try {
+      android.net.Uri uri=shared?intent.getParcelableExtra(android.content.Intent.EXTRA_STREAM):null;
+      if(uri==null)uri=intent.getData();
+      CharSequence reply=shared?intent.getCharSequenceExtra(android.content.Intent.EXTRA_TEXT):null;
+      if(uri==null && intent.getClipData()!=null && intent.getClipData().getItemCount()>0)
+        uri=intent.getClipData().getItemAt(0).getUri();
+      if(uri!=null){
+        Book.check("content".equals(uri.getScheme()),"Plan file must be shared through an Android content URI");
+        importAiFile(uri,"",true);
+      }else if(reply!=null&&!reply.toString().trim().isEmpty()){
+        importAiReply(reply.toString(),"");
+      }else throw new IllegalArgumentException("The sharing app did not send a file or text");
+    }catch(Exception error){warn(error);}
+    return true;
+  }
+
+  static JSONObject parseSharedPlan(String text) throws Exception {
+    Book.check(text.length()<=96000,"Shared plan exceeds size limit");
+    String json=text.trim();
+    if(json.startsWith("\uFEFF"))json=json.substring(1).trim();
+    if(json.startsWith("{"))return strictJsonObject(json);
+    java.util.regex.Matcher blocks=java.util.regex.Pattern.compile(
+        "```(?:json)?[ \t]*\r?\n(.*?)```",
+        java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.DOTALL).matcher(json);
+    JSONObject found=null;
+    while(blocks.find()){
+      String candidate=blocks.group(1).trim();
+      if(!candidate.startsWith("{"))continue;
+      JSONObject next=strictJsonObject(candidate);
+      Book.check(found==null,"Reply contains more than one JSON object");
+      found=next;
     }
+    return found==null?strictJsonObject(json):found;
+  }
+
+  private static JSONObject strictJsonObject(String json) throws Exception {
+    org.json.JSONTokener parser=new org.json.JSONTokener(json);
+    Object value=parser.nextValue();
+    if(!(value instanceof JSONObject) || parser.nextClean()!=0)
+      throw new org.json.JSONException("Expected exactly one JSON object");
+    return (JSONObject)value;
+  }
+
+  void importAiReply(String text,String basketId) throws Exception {
+    JSONObject plan=parseSharedPlan(text);
+    if(!basketId.isEmpty() || plan.has("kind") || !plan.has("plan")){
+      AiReviewRepository.Review review=aiReviewModel.importPlan(plan,basketId);
+      Toast.makeText(this,review.duplicate?"AI review already imported":"AI review imported",
+          Toast.LENGTH_LONG).show();
+    }else{
+      analysis.acceptValidated(plan.toString());
+      show(4);
+      analysis.select(true);
+      Toast.makeText(this,"AI strategy imported",Toast.LENGTH_LONG).show();
+    }
+  }
+
+  void displayAiReview(AiReviewRepository.Review review) {
+    JSONObject request=review.request;
+    String error=null;
+    JSONObject preview=review.preview;
+    try{
+      preview=ledger.approve(request,review.plan,false);
+      if(request.optInt("version")==0){
+        if(legs.isEmpty())loadReviewDraft(request);
+        StrategyResearch.unchanged(request,editor(),n(cap),n(fee));
+      }
+    }catch(Exception invalid){error=invalid.getMessage();}
+    if(request.optInt("version")==0){show(1);aiPlanTab.performClick();}
+    else{show(7);positions.focusReview(review.strategyId());}
+    if(openPlanScreen!=null)openPlanScreen.dialog.dismiss();
+    openPlanScreen=new BuilderPlanScreen(this,request,review.plan,preview,
+        ()->commitReviewedPlan(request,review.plan,review.snapshotKey()));
+    openPlanScreen.show(error);
+  }
+
+  private void loadReviewDraft(JSONObject request) throws Exception {
+    JSONArray rows=request.getJSONArray("legs");
+    ArrayList<double[]> restored=new ArrayList<>();
+    for(int i=0;i<rows.length();i++){
+      JSONObject leg=rows.getJSONObject(i);
+      int units=Book.units(leg);
+      restored.add(new double[]{leg.getDouble("strike"),leg.getDouble("premium"),
+          Math.abs(units), "CE".equals(leg.getString("type"))?0:1,units>0?1:-1});
+    }
+    legs=restored;
+    expiry.setText(request.getString("expiry"));
+    spot.setText(request.getString("spot"));
+    cap.setText(request.getString("maxCumulativeLoss"));
+    fee.setText(request.getString("fee"));
+    saveWorkingDraft();
+    refresh();
   }
 
   double payoff(double x) {
@@ -1826,6 +1927,8 @@ public class MainActivity extends Activity {
 
   void deployApprovedPaper() {
     try {
+      AiReviewRepository.Review saved=aiReviews.selected();
+      if(saved!=null && saved.request.optInt("version")==0){displayAiReview(saved);return;}
       JSONObject p = new JSONObject(getPreferences(0).getString("unvalidatedAiDraft", ""));
       String key = "request-" + p.getString("snapshotId");
       String raw = getPreferences(0).getString(key, "");
@@ -1845,6 +1948,7 @@ public class MainActivity extends Activity {
       if(Arrays.asList("AI_RESEARCH_DRAFT","BUILDER_DRAFT").contains(request.optString("snapshotSource")))
         StrategyResearch.unchanged(request,editor(),n(cap),n(fee));
       ledger.approve(request,response,true);
+      aiReviews.complete(request.getString("id"));
       getPreferences(0).edit().remove(key).apply();
       show(7);
       if(LocalSession.enabled(this) && !Monitor.running) restoreSession();
@@ -2026,11 +2130,20 @@ public class MainActivity extends Activity {
   protected void onResume() {
     super.onResume();
     restoreSession();
+    getPreferences(0).edit().remove("aiHandoffPending").apply();
     LocalFiles.worker.execute(()->LocalFiles.prune(getApplicationContext()));
     shell.post(redraw);
   }
 
+  @Override
+  protected void onSaveInstanceState(Bundle state) {
+    state.putInt("activeScreen",active);
+    saveWorkingDraft();
+    super.onSaveInstanceState(state);
+  }
+
   protected void onPause() {
+    saveWorkingDraft();
     shell.removeCallbacks(redraw);
     super.onPause();
   }
@@ -2089,7 +2202,9 @@ public class MainActivity extends Activity {
 
   void importAiFile(android.net.Uri uri) { importAiFile(uri,""); }
 
-  void importAiFile(android.net.Uri uri,String basketId) {
+  void importAiFile(android.net.Uri uri,String basketId) { importAiFile(uri,basketId,false); }
+
+  void importAiFile(android.net.Uri uri,String basketId,boolean sharedReply) {
     try {
       java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
       try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
@@ -2102,37 +2217,18 @@ public class MainActivity extends Activity {
         }
       }
       byte[] bytes = out.toByteArray();
-      if (!basketId.isEmpty()) {
+      boolean pdf=bytes.length>=5 && "%PDF-".equals(new String(bytes,0,5,java.nio.charset.StandardCharsets.US_ASCII));
+      if(!pdf || sharedReply || !basketId.isEmpty()){
+        Book.check(!pdf,"Select the JSON plan or a text file containing the plan");
         Book.check(bytes.length<=96000,"Plan file exceeds 96 KB");
-        JSONObject plan=new JSONObject(new String(bytes,java.nio.charset.StandardCharsets.UTF_8));
-        String raw=getPreferences(0).getString("request-"+plan.getString("snapshotId"),"");
-        Book.check(!raw.isEmpty(),"Share this strategy with AI before importing its revision");
-        JSONObject req=new JSONObject(raw);
-        Book.check(basketId.equals(req.optString("id")) && req.optInt("version")>0
-            && basketId.equals(plan.optString("strategyId")), "Plan belongs to a different basket");
-        ledger.approve(req,plan,false);
-        getPreferences(0).edit().putString("unvalidatedAiDraft",plan.toString()).apply();
-        deployApprovedPaper();
+        importAiReply(new String(bytes,java.nio.charset.StandardCharsets.UTF_8),basketId);
         return;
       }
-      boolean pdf =
-          bytes.length >= 5
-              && new String(bytes, 0, 5, java.nio.charset.StandardCharsets.US_ASCII)
-                  .equals("%PDF-");
       String name = "analysis-" + System.currentTimeMillis() + (pdf ? ".pdf" : ".txt");
       try (java.io.FileOutputStream file = openFileOutput(name, MODE_PRIVATE)) {
         file.write(bytes);
       }
       getPreferences(0).edit().putString("latestAiReport", name).apply();
-      getPreferences(0).edit().remove("unvalidatedAiDraft").apply();
-      if (!pdf && bytes.length <= 96000) {
-        String raw = new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
-        try {
-          JSONObject plan = new JSONObject(raw);
-          getPreferences(0).edit().putString("unvalidatedAiDraft", plan.toString()).apply();
-        } catch (Exception ignored) {
-        }
-      }
       Toast.makeText(this, "Analysis saved locally; execution disabled", Toast.LENGTH_LONG).show();
       viewAiReport();
     } catch (Exception e) {
@@ -2381,6 +2477,58 @@ public class MainActivity extends Activity {
                         })
                     .show())
         .show();
+  }
+
+  void saveWorkingDraft() {
+    try {
+      JSONArray entries=new JSONArray();
+      for(double[] leg:legs){
+        JSONArray entry=new JSONArray();
+        for(double value:leg)entry.put(value);
+        entries.put(entry);
+      }
+      JSONObject draft=new JSONObject().put("legs",entries)
+          .put("expiry",expiry.getText().toString()).put("spot",spot.getText().toString())
+          .put("budget",cap.getText().toString()).put("fee",fee.getText().toString())
+          .put("strategy",strategyChoice.getText().toString()).put("stage",builderStage)
+          .put("chartDays",chartDays).put("chartIv",chartIv)
+          .put("chartWidth",chartWidth).put("spotShift",workspaceMove);
+      getPreferences(0).edit().putString("workingBuilderDraft",draft.toString()).apply();
+    }catch(Exception error){android.util.Log.w("OptionEdge","Could not save working draft");}
+  }
+
+  void restoreWorkingDraft() {
+    String raw=getPreferences(0).getString("workingBuilderDraft","");
+    if(raw.isEmpty())return;
+    try {
+      JSONObject draft=new JSONObject(raw);
+      JSONArray entries=draft.getJSONArray("legs");
+      ArrayList<double[]> restored=new ArrayList<>();
+      for(int i=0;i<entries.length();i++){
+        JSONArray entry=entries.getJSONArray(i);
+        double[] leg=new double[5];
+        for(int j=0;j<leg.length;j++)leg[j]=entry.getDouble(j);
+        restored.add(leg);
+      }
+      legs=restored;
+      expiry.setText(draft.getString("expiry"));
+      spot.setText(draft.getString("spot"));
+      cap.setText(draft.getString("budget"));
+      fee.setText(draft.getString("fee"));
+      strategyChoice.setText(draft.getString("strategy"));
+      chartDays=draft.optDouble("chartDays",chartDays);
+      chartIv=draft.optDouble("chartIv",chartIv);
+      chartWidth=draft.optDouble("chartWidth",chartWidth);
+      workspaceMove=draft.optInt("spotShift");
+      int stage=draft.optInt("stage");
+      if(stage==1)payoffTab.performClick();
+      if(stage==2)aiPlanTab.performClick();
+    }catch(Exception error){android.util.Log.w("OptionEdge","Could not restore working draft");}
+  }
+
+  void rememberAiHandoff() {
+    saveWorkingDraft();
+    getPreferences(0).edit().putBoolean("aiHandoffPending",true).putInt("handoffScreen",active).apply();
   }
 
   void save() {
