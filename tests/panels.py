@@ -15,12 +15,12 @@ def panel(name, heading, tab):
     adb("pull","/sdcard/window.xml",str(base)+".xml")
     base.with_suffix(".png").write_bytes(adb("exec-out","screencap","-p"))
     nodes = list(ET.parse(str(base)+".xml").iter("node"))
-    assert any(n.get("text")==heading for n in nodes), name
+    assert any(n.get("text")==heading for n in nodes), (name, heading, [n.get("text") for n in nodes if n.get("text")])
     print("PASS", name)
 
-panel("home","Paper mode",None)
+panel("home","» OptionEdge PRO",None)
 panel("analysis","Analysis","Analysis")
 assert any("PCR / max pain" == n.get("text") for n in nodes)
-panel("builder","Advanced Strategy Builder","Builder")
+panel("builder","Build legs","Builder")
 panel("position","Today’s paper P&L","Position")
-panel("return","Paper mode","Home")
+panel("return","» OptionEdge PRO","Home")
