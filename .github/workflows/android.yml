@@ -60,7 +60,7 @@ jobs:
             adb shell uiautomator dump /sdcard/window.xml
             adb pull /sdcard/window.xml screenshots/share-cold.xml
             grep -q 'Import shared management plan?' screenshots/share-cold.xml
-            python3 -c 'import xml.etree.ElementTree as E,re,subprocess; n=next(n for n in E.parse("screenshots/share-cold.xml").iter("node") if n.get("text")=="Import"); a,b,c,d=map(int,re.findall(r"\d+",n.get("bounds"))); subprocess.check_call(["adb","shell","input","tap",str((a+c)//2),str((b+d)//2)])'
+            python3 -c 'import xml.etree.ElementTree as E,re,subprocess; n=next(n for n in E.parse("screenshots/share-cold.xml").iter("node") if n.get("text","").strip().casefold()=="import" and n.get("clickable")=="true"); a,b,c,d=map(int,re.findall(r"\d+",n.get("bounds"))); subprocess.check_call(["adb","shell","input","tap",str((a+c)//2),str((b+d)//2)])'
             sleep 2
             adb shell uiautomator dump /sdcard/window.xml
             adb pull /sdcard/window.xml screenshots/share-review.xml
